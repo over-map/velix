@@ -18,8 +18,8 @@ const fonts = {
 const atkinson = [0, 256, 512, 8192, 8448, 8704];
 // Combining accents (Atkinson) + Greek (Noto).
 const merged = [768];
-// Noto only: Cyrillic, Greek Extended (polytonic, in older Greek names).
-const notoOnly = [1024, 7936];
+// Noto only: Cyrillic. Greek Extended (7936, polytonic) is left out: rare in OSM names, +267 KB.
+const notoOnly = [1024];
 
 const range = (font, start) =>
   new Promise((ok, fail) => fontnik.range({ font, start, end: start + 255 }, (e, d) => (e ? fail(e) : ok(d))));
