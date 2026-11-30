@@ -138,7 +138,7 @@ struct TransitousSource: TransitSource {
 
     static func connection(_ leg: Leg) -> TransitConnection? {
         guard let trip = leg.tripId else { return nil }
-        let zone = (leg.from.tz ?? leg.to.tz).flatMap(TimeZone.init(identifier:)) ?? AppClock.rome
+        let zone = (leg.from.tz ?? leg.to.tz).flatMap(TimeZone.init(identifier:)) ?? AppClock.zone
         let agency = leg.agencyName ?? ""
         let metro = leg.mode == "SUBWAY" || leg.mode == "METRO"
         let short = metro ? TransitNames.metroLine(leg.routeShortName ?? "") : (leg.routeShortName ?? "")

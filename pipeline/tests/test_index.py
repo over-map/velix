@@ -58,7 +58,7 @@ class Index(unittest.TestCase):
                                  "bbox": [], "polygon": [], "download_bytes": 1, "unpacked_bytes": 2}
                                 for i in ("skane-county", "veneto")]}
         idx = build([("pack-lombardy-2026.11", manifest("lombardy", "Lombardy"))], previous,
-                    catalogue={"lombardy", "veneto", "skane-county-and-around"})
+                    catalogue=dict.fromkeys(("lombardy", "veneto", "skane-county-and-around")))
         self.assertEqual([r["id"] for r in idx["regions"]], ["lombardy", "veneto"])
 
     def test_each_entry_has_its_map_size_and_keeps_it_when_carried(self):
@@ -69,6 +69,18 @@ class Index(unittest.TestCase):
         self.assertEqual(again["map_bytes"], 3)
         old = {k: v for k, v in r.items() if k != "map_bytes"}     # an entry from before 24 Nov
         self.assertNotIn("map_bytes", build([], {"regions": [old]})["regions"][0])
+
+    def test_each_entry_has_its_time_zone_from_the_manifest_else_the_catalogue(self):
+        cat = {"lombardy": "Europe/Rome", "munich-and-around": "Europe/Berlin"}
+        new = build([("pack-munich-and-around-2026.12", manifest("munich-and-around", "Munich", timezone="Europe/Berlin")),
+                     ("pack-lombardy-2026.12", manifest("lombardy", "Lombardy"))], catalogue=cat)
+        by = {r["id"]: r["timezone"] for r in new["regions"]}
+        self.assertEqual(by, {"munich-and-around": "Europe/Berlin", "lombardy": "Europe/Rome"})
+        # An entry published before packs carried a zone (30 Nov 2026) takes the catalogue's; carried again, it keeps it.
+        old = {k: v for k, v in new["regions"][0].items() if k != "timezone"}
+        again = build([], {"regions": [old]}, catalogue=cat)["regions"][0]
+        self.assertEqual(again["timezone"], cat[old["id"]])
+        self.assertEqual(build([], {"regions": [again]})["regions"][0]["timezone"], cat[old["id"]])
 
     @unittest.skipIf(index_outline is None, "run in the tools image")
     def test_every_catalogue_region_fits_an_index_under_400_kb(self):

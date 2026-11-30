@@ -1,7 +1,7 @@
 import Foundation
 
-/// The time the app plans with (timetables, late / missed). Debug builds take `-fake-time 08:05` (today, Rome time)
-/// or `-fake-time 2026-11-05T08:05`, and run on from there, so the Monza scenario can be tried at any hour;
+/// The time the app plans with (timetables, late / missed). Debug builds take `-fake-time 08:05` (today, in the
+/// region's time zone, ``zone``) or `-fake-time 2026-11-05T08:05`, and run on from there, so the Monza scenario can be tried at any hour;
 /// `-time-scale 4` runs the clock (and the simulated ride, ``RideLocationProvider``) four times as fast.
 enum AppClock {
     static var now: Date { launch.addingTimeInterval(offset + Date().timeIntervalSince(launch) * scale) }
@@ -19,7 +19,7 @@ enum AppClock {
     private static let offset: TimeInterval = {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-fake-time"), i + 1 < args.count, let fake = parse(args[i + 1], today: Date()) {
+        if let i = args.firstIndex(of: "-fake-time"), i + 1 < args.count, let fake = parse(args[i + 1], today: Date(), zone: zone) {
             return fake.timeIntervalSince(launch)
         }
         #endif
@@ -31,10 +31,31 @@ enum AppClock {
 
     static let rome = TimeZone(identifier: "Europe/Rome")!
 
-    /// "08:05" (today) or "2026-11-05T08:05", Rome time.
-    static func parse(_ s: String, today: Date) -> Date? {
+    /// The region's clock (M11 PR 5): the time zone of the installed region where the rider is (debug: at
+    /// `-fake-location`), else of the first installed region, else the phone's. Timetable times carry their own zone.
+    static let zone: TimeZone = zone(at: fakeLocation, among: RegionPack.installed().map(\.manifest))
+
+    static func zone(at p: LatLon?, among packs: [RegionPackManifest], phone: TimeZone = .current) -> TimeZone {
+        let pack = p.flatMap { p in packs.first { $0.contains(p) } } ?? packs.first
+        return pack?.timezone.flatMap(TimeZone.init(identifier:)) ?? phone
+    }
+
+    /// Debug `-fake-location lat,lon` (as ``LocationService`` reads it).
+    private static var fakeLocation: LatLon? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-fake-location"), i + 1 < args.count else { return nil }
+        let parts = args[i + 1].split(separator: ",").compactMap { Double($0) }
+        return parts.count == 2 ? LatLon(lat: parts[0], lon: parts[1]) : nil
+        #else
+        return nil
+        #endif
+    }
+
+    /// "08:05" (today) or "2026-11-05T08:05", in `zone` (Rome: the Milan samples and tests).
+    static func parse(_ s: String, today: Date, zone: TimeZone = rome) -> Date? {
         var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = rome
+        cal.timeZone = zone
         let parts = s.split(separator: "T")
         let hm = (parts.last ?? "").split(separator: ":").compactMap { Int($0) }
         guard hm.count == 2 else { return nil }
