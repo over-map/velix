@@ -26,6 +26,7 @@ SHIPPED = [
     ("AnyCodable", "MIT", TEXTS / "anycodable.txt"),
     ("Atkinson Hyperlegible", "OFL-1.1", ROOT / "App/Resources/Fonts/OFL-AtkinsonHyperlegible.txt"),
     ("Familjen Grotesk", "OFL-1.1", ROOT / "App/Resources/Fonts/OFL-FamiljenGrotesk.txt"),
+    ("Noto Sans", "OFL-1.1", TEXTS / "noto-sans.txt"),
     ("Lucide icons", "ISC", TEXTS / "lucide.txt"),
 ]
 

@@ -39,6 +39,7 @@ Velix is licensed under Apache-2.0 (see `LICENSE`). Everything below keeps its o
 | [planetiler](https://github.com/onthegomap/planetiler) 0.10.2 (OpenMapTiles profile) | Apache-2.0 (profile BSD-3-Clause) | Building the basemap tiles |
 | [tippecanoe](https://github.com/felt/tippecanoe) 2.79.0 | BSD-2-Clause | Building the overlay tiles |
 | [node-fontnik](https://github.com/mapbox/node-fontnik) 0.7.7 | BSD-3-Clause | Map label glyphs (SDF PBF) from the bundled fonts |
+| [@mapbox/glyph-pbf-composite](https://github.com/mapbox/glyph-pbf-composite) 0.0.3 | BSD-2-Clause | Merging Atkinson's and Noto Sans's glyphs in one range (`tools/glyphs`) |
 | [@maplibre/maplibre-gl-style-spec](https://github.com/maplibre/maplibre-style-spec) 26.4.4 (`gl-style-validate`) | BSD-3-Clause | Validating the generated map styles (CI) |
 | [d3](https://d3js.org) 7.9.0 (cdnjs, P3 frame harness only) | ISC | `tools/p3-frames` runs the design's renderer, which uses d3 for contours |
 
@@ -52,6 +53,7 @@ You → About → Open-source licences shows the full text of every licence abov
 |---|---|---|
 | Atkinson Hyperlegible, © 2020 Braille Institute of America | Regular, Bold (from google/fonts); also as map glyphs in `App/Resources/MapStyle/glyphs/` (SDF PBF built from the same files) | SIL OFL 1.1 (`OFL-AtkinsonHyperlegible.txt`) |
 | Familjen Grotesk, © 2021 The Familjen Grotesk Project Authors | Medium, SemiBold, Bold: static instances cut from the google/fonts variable font v2.002 with fontTools `varLib.instancer` (no Reserved Font Name declared) | SIL OFL 1.1 (`OFL-FamiljenGrotesk.txt`) |
+| Noto Sans, © 2022 The Noto Project Authors | Not bundled as a font: only its Greek and Cyrillic glyphs, as map label glyphs in the Atkinson folders of `App/Resources/MapStyle/glyphs/` (SDF PBF built by `tools/glyphs/build.sh` from the unhinted Regular and Bold TTFs, notofonts.github.io, NotoSans v2.015) | SIL OFL 1.1 (`tools/licenses/texts/noto-sans.txt`) |
 
 ## Icons and artwork
 
