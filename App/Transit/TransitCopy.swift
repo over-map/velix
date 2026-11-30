@@ -87,9 +87,11 @@ enum TransitCopy {
                 .init(kind: .ride, minutes: minutes(p.rideOut.seconds), label: "Ride \(minutes(p.rideOut.seconds))")]
     }
 
-    /// Milan metro lines by number (the P3 families; ATM's GTFS colours are the same lines).
+    /// The line's colour family: from the feed's line colour (any city, M11 PR 5, ``MetroFamily``), else Milan's
+    /// lines by number, else grey.
     static func metroFamily(_ r: TransitRoute) -> String {
-        ["M1": "red", "M2": "green", "M3": "yellow", "M4": "blue", "M5": "purple"][r.shortName] ?? "grey"
+        if let c = r.color, let f = MetroFamily.from(hex: c) { return f }
+        return ["M1": "red", "M2": "green", "M3": "yellow", "M4": "blue", "M5": "purple"][r.shortName] ?? "grey"
     }
 
     /// "Milano Centrale" → "Centrale" (the city is implied); other names as they are.

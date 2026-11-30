@@ -167,8 +167,28 @@ final class PackService {
     func setCatalogForTesting(_ c: RegionCatalog) { catalog = c }
     #endif
 
+    /// The first region to download (nothing installed yet): the catalogue's region at the rider's position, if any.
+    nonisolated static func firstRegion(at here: LatLon?, catalog: RegionCatalog) -> String? {
+        here.flatMap { catalog.region(containing: $0)?.id }
+    }
+
+    /// With nothing installed, makes the rider's region the active one and downloads it; false when there is none to
+    /// download (no position, or not a region Velix offers), or a region is already on the phone.
+    @discardableResult
+    func installFirstRegion(at here: LatLon?) -> Bool {
+        guard !isReady else { return false }
+        if downloading != nil { return true }
+        guard let r = Self.firstRegion(at: here, catalog: catalog) else { return false }
+        RegionPack.active = r
+        install(r)
+        return true
+    }
+
     func refreshCatalog() async {
-        if let c = try? await fetchCatalog(), !c.regions.isEmpty { catalog = c }
+        if let c = try? await fetchCatalog(), !c.regions.isEmpty {
+            catalog = c
+            SearchArea.shared.use(c)
+        }
         installUpdates()
     }
 

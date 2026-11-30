@@ -43,6 +43,8 @@ def main():
     manifest = {
         "schema": 1, "pack": cfg["region"]["id"], "name": cfg["region"]["name"], "version": built[:7].replace("-", "."),
         "country": cfg["region"]["country"]["iso"],
+        # The region's clock (the app's times and `-fake-time` there): IANA, the catalogue's `timezone`.
+        "timezone": cfg["region"]["timezone"],
         "built": built, "valhalla": cfg["valhalla"]["version"],
         "bbox": box(region),
         "polygon_sha256": sha256(out / "region.geojson"),

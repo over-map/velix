@@ -79,7 +79,7 @@ struct DestinationCard: View {
             case .notCovered:
                 HStack(alignment: .top, spacing: CGFloat.velix.xs) {
                     VelixIconView(.mapPinOff, size: 20)
-                    Text("Velix covers Lombardy and its neighbours for now. You can still look at the map here.")
+                    Text("Velix has no region here yet. You can still look at the map here.")
                         .velixType(VelixType.body.sized(14, lineHeight: 19))
                 }
                 .foregroundStyle(Color.velix.ink)
