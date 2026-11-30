@@ -7,7 +7,7 @@ import Foundation
 enum MetroFamily {
     static let all = ["red", "orange", "yellow", "olive", "green", "cyan", "lightblue", "blue", "purple", "pink", "brown", "grey"]
 
-    /// The family of a GTFS `route_color` ("EB2A28" or "#EB2A28"); nil when it isn't a hex colour.
+    /// The family of a GTFS `route_color` (six hex digits, with or without a leading hash); nil when it isn't a hex colour.
     static func from(hex: String) -> String? {
         guard let (L, C, H) = oklch(hex) else { return nil }
         if C < 0.04 { return "grey" }
