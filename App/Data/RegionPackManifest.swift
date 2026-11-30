@@ -45,6 +45,8 @@ struct RegionPackManifest: Codable, Equatable, Sendable {
     var polygon: RegionShape?
     /// Where the pack's routing data reaches: the border plus a buffer (packs from Nov 2026).
     var coverage: Coverage?
+    /// The region's IANA time zone (packs from 30 Nov 2026).
+    var timezone: String?
 
     struct Coverage: Codable, Equatable, Sendable {
         let bufferKm: Double

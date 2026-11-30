@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Finds places for S2 Search. The live one is Photon (komoot, OpenStreetMap data); tests use fixtures.
 protocol PlaceSearch: Sendable {
@@ -13,12 +14,30 @@ extension PlaceSearch {
 
 enum PlaceSearchError: Error, Equatable { case offline, badResponse }
 
-/// Photon geocoder (https://photon.komoot.io, fair use): biased to the rider, limited to the pack region.
+/// Where Search looks: around every region Velix offers (the catalogue's regions, M11 PR 5), so a place found
+/// outside the downloaded ones offers its region's download (search first, Find route). Set when the catalogue
+/// arrives; Europe (EU, EFTA, UK: the Azores to Cyprus, the Canaries to the North Cape) until then.
+final class SearchArea: Sendable {
+    static let shared = SearchArea()
+    static let europe: [Double] = [-31.3, 27.6, 34.7, 71.2]
+
+    private let box = OSAllocatedUnfairLock<[Double]>(initialState: europe)
+    var bbox: [Double] {
+        get { box.withLock { $0 } }
+        set { box.withLock { $0 = newValue } }
+    }
+
+    /// The catalogue's regions, when it has any with a bbox.
+    func use(_ catalog: RegionCatalog) {
+        if let b = catalog.bbox { bbox = b }
+    }
+}
+
+/// Photon geocoder (https://photon.komoot.io, fair use): biased to the rider, limited to the regions Velix offers.
 struct PhotonSearch: PlaceSearch {
     var endpoint = URL(string: "https://photon.komoot.io/api/")!
-    /// Around the regions Velix offers (Lombardy and its neighbours, Filippo 2 Nov): a place found outside the
-    /// downloaded ones offers its region's download (search first, Find route).
-    var bbox: [Double] = [6.62, 43.73, 13.10, 47.10]
+    var area: SearchArea = .shared
+    var bbox: [Double] { area.bbox }
     var limit = 8
     var session: URLSession = .shared
 

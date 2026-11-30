@@ -99,9 +99,17 @@ final class AppModel {
     func routesModel() -> RoutesModel {
         if let m = routesModels[state.rideType] { return m }
         let here = location.coordinate.flatMap { packContains($0) ? $0 : nil }
-        let m = RoutesModel(rideType: state.rideType, home: .init(center: here ?? RideView.milan, name: here == nil ? "Milan" : "you"))
+        let region = homeRegion
+        let m = RoutesModel(rideType: state.rideType, home: .init(center: here ?? region.center, name: here == nil ? region.name : "you"))
         routesModels[state.rideType] = m
         return m
+    }
+
+    /// Where the maps open without the rider's position: the middle of the first installed region (M11 PR 5), Milan
+    /// with none (a first launch without location).
+    var homeRegion: (center: LatLon, name: String) {
+        guard let m = pack.installed.first, m.bbox.count == 4 else { return (RideView.milan, "Milan") }
+        return (LatLon(lat: (m.bbox[1] + m.bbox[3]) / 2, lon: (m.bbox[0] + m.bbox[2]) / 2), m.name)
     }
 
     /// Some installed pack can route here (its region, or the 10 km past its border).

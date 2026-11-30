@@ -28,7 +28,8 @@ struct RideView: View {
     /// The rider closed "No routes here yet" (this session).
     @State private var uncoveredDismissed = false
 
-    static let milan = LatLon(lat: 45.4746, lon: 9.2050)   // Porta Venezia, until the first fix
+    /// Porta Venezia: the map's centre before the first fix when no region is installed (``AppModel/homeRegion``).
+    static let milan = LatLon(lat: 45.4746, lon: 9.2050)
 
     init(app: AppModel, sheet: Binding<RideSheet?>, bottomCovered: Bool = false, following: Bool = true) {
         self.app = app
@@ -36,7 +37,7 @@ struct RideView: View {
         self.bottomCovered = bottomCovered
         _following = State(initialValue: following)
         // The tab is rebuilt on every switch: start on the rider, not Porta Venezia (Filippo, 7 Nov).
-        _camera = State(initialValue: MapCamera(center: app.location.coordinate ?? RideView.milan, zoom: 15))
+        _camera = State(initialValue: MapCamera(center: app.location.coordinate ?? app.homeRegion.center, zoom: 15))
     }
 
     var body: some View {
@@ -122,11 +123,11 @@ struct RideView: View {
                          link: ("Download \(r.name)", { app.pack.install(r.id) }))
         } else if browsedUncovered {
             NoticeBanner(title: "No routes here yet",
-                         message: "Velix covers Lombardy and its neighbours for now. You can still look at the map.",
+                         message: "Velix has no region here yet. You can still look at the map.",
                          icon: VelixIconView(.mapPinOff, size: 22), tone: .info, onDismiss: { uncoveredDismissed = true })
         } else if app.isOutsideRegion {
             NoticeBanner(title: "You’re outside the downloaded regions",
-                         message: "Velix covers Lombardy and its neighbours for now. You can still search and look at the map.",
+                         message: "Velix has no region here yet. You can still search and look at the map.",
                          icon: VelixIconView(.mapPinOff, size: 22), tone: .info)
         } else if app.location.access == .denied || app.location.cannotFind {
             NoticeBanner(title: "Can’t find your location", message: "Turn on Location in Settings, or search from any place.",

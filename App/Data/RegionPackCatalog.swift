@@ -18,6 +18,8 @@ struct RegionCatalog: Codable, Equatable, Sendable {
         var country: String?
         /// The offline map's share of the download (index from 24 Nov; older entries: unknown).
         var mapBytes: Int64?
+        /// The region's IANA time zone (index from 30 Nov 2026).
+        var timezone: String?
 
         /// What downloading the region fetches: routing only unless the offline map is on (Filippo, 24 Nov).
         func downloadBytes(withMap: Bool) -> Int64 { withMap ? downloadBytes : downloadBytes - (mapBytes ?? 0) }

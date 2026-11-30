@@ -25,7 +25,7 @@ struct RootView: View {
             } else {
                 OnboardingView(app: app) {
                     app.state.onboarded = true
-                    if !app.pack.isReady { app.pack.install(); showDownload = true }
+                    if app.pack.installFirstRegion(at: app.location.coordinate) { showDownload = true }
                 }
             }
         }
@@ -37,11 +37,9 @@ struct RootView: View {
         .task {
             app.pack.autoUpdate = app.state.packAutoUpdate
             await app.pack.refreshCatalog()       // the regions on offer (browsing or searching outside offers them)
-            // First pack: the rider's region when Velix offers it, else Lombardy.
-            if !app.pack.isReady, let here = app.location.coordinate, let r = app.pack.catalog.region(containing: here) {
-                RegionPack.active = r.id
-            }
-            if app.state.onboarded, !app.pack.isReady { app.pack.install() }
+            // First pack: the rider's region when Velix offers it. With no location (or none offered there) nothing
+            // downloads: browsing or searching into a region offers it (M11 PR 5; Lombardy before).
+            if app.state.onboarded { app.pack.installFirstRegion(at: app.location.coordinate) }
             app.history.importLogs()
             #if DEBUG
             if let region = Self.launchRegion { await Self.install(region, pack: app.pack) }

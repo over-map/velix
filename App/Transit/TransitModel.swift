@@ -51,6 +51,7 @@ struct TransitDeparture: Hashable, Sendable {
     /// The times come from live data (Transitous `realTime`).
     var realTime = false
     /// The stops' time zone: times are shown in it.
+    /// (Transitous gives each leg its zone; Rome is the Milan samples' and tests'.)
     var timeZone = AppClock.rome
 
     /// "Trenord RE8 2816", "M1"
