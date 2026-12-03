@@ -11,18 +11,35 @@ protocol PackDownloading: Sendable {
 /// URLSession downloads with byte progress and resume: an interrupted download leaves `<destination>.resume`
 /// (URLSession resume data) and the next attempt continues from there ("resumes, never restarts", P7 S0g).
 struct URLSessionPackDownloader: PackDownloading {
+    /// Tests serve the files through a URLProtocol.
+    var configuration: URLSessionConfiguration = .default
+
     func download(_ url: URL, to destination: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
         let resumeFile = URL(fileURLWithPath: destination.path + ".resume")
-        let delegate = DownloadDelegate()
-        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let task: URLSessionDownloadTask
         if let data = try? Data(contentsOf: resumeFile) {
-            task = session.downloadTask(withResumeData: data)
-        } else {
-            task = session.downloadTask(with: url)
+            try? FileManager.default.removeItem(at: resumeFile)
+            do {
+                return try await attempt(url, resumeData: data, to: destination, resumeFile: resumeFile, progress: progress)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as URLError where error.code == .cancelled {
+                throw error
+            } catch {
+                // Resume data holds the address the download was redirected to: for a GitHub release asset a signed
+                // link that expires within minutes, so a resume after a pause gets an error page (3 Dec, Lombardy's
+                // map on the phone). Start over from the asset's own address rather than wait for the next launch.
+                try? FileManager.default.removeItem(at: resumeFile)
+            }
         }
-        try? FileManager.default.removeItem(at: resumeFile)
+        try await attempt(url, resumeData: nil, to: destination, resumeFile: resumeFile, progress: progress)
+    }
+
+    private func attempt(_ url: URL, resumeData: Data?, to destination: URL, resumeFile: URL,
+                         progress: @escaping @Sendable (Int64) -> Void) async throws {
+        let delegate = DownloadDelegate()
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        let task = resumeData.map { session.downloadTask(withResumeData: $0) } ?? session.downloadTask(with: url)
         let temp: URL
         do {
             // `progress` is escaping: the session's delegate keeps it until the session is invalidated, after this
@@ -38,6 +55,7 @@ struct URLSessionPackDownloader: PackDownloading {
             throw error
         }
         if let http = task.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            try? FileManager.default.removeItem(at: temp)
             throw URLError(.badServerResponse)
         }
         try? FileManager.default.removeItem(at: destination)
