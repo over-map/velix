@@ -98,6 +98,21 @@ struct RegionPackInstallerTests {
         try await URLSessionPackDownloader().download(source, to: tmp.appending(path: "out2.bin")) { _ in }
     }
 
+    /// Resume data that no longer works (3 Dec: it held GitHub's signed asset link, expired after a pause) must not
+    /// cost the launch: the download starts over from the file's own address, and the stale resume file goes.
+    @Test func aResumeThatFailsStartsOverFromTheAddress() async throws {
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        let source = tmp.appending(path: "map.bin")
+        let data = Data((0 ..< 500_000).map { UInt8($0 % 241) })
+        try data.write(to: source)
+        let dest = tmp.appending(path: "map.out")
+        let resume = URL(fileURLWithPath: dest.path + ".resume")
+        try Data("not resume data".utf8).write(to: resume)
+        try await URLSessionPackDownloader().download(source, to: dest) { _ in }
+        #expect(try Data(contentsOf: dest) == data)
+        #expect(!FileManager.default.fileExists(atPath: resume.path))
+    }
+
     @Test func xzRoundTripsThroughCompressionFramework() throws {
         let data = Data((0 ..< 200_000).map { UInt8($0 % 251) })
         let xz = try RegionPackInstaller.compressXZ(data)
