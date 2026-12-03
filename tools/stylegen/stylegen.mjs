@@ -74,6 +74,23 @@ const zsize = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
 const PLACE_NAME = ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
 /** Streets, suburbs, POIs, stations: the name as signed (Filippo, 6 Nov). */
 const LOCAL_NAME = ['get', 'name'];
+/** Capitals without Greek accents (3 Dec, Athens on the phone: ΠΛ'ΑΚΑ): `upcase` keeps the tonos (ά → Ά), but Greek
+ *  drops it in capitals (ΠΛΑΚΑ). The style language has no replace, so each accented capital is swapped by index-of +
+ *  slice, twice per letter (one accent per word). Not 3: MapLibre Native (6.31) then drops the whole style without
+ *  an error (21 nested swaps; 14 load). Other scripts pass through unchanged. */
+const GREEK_TONOS = [['Ά', 'Α'], ['Έ', 'Ε'], ['Ή', 'Η'], ['Ί', 'Ι'], ['Ό', 'Ο'], ['Ύ', 'Υ'], ['Ώ', 'Ω']];
+const upcaseName = (field) => {
+  let n = 0;
+  const swap = (expr, from, to) => {
+    const s = `s${n}`, i = `i${n++}`;
+    return ['let', s, expr, ['let', i, ['index-of', from, ['var', s]],
+      ['case', ['<', ['var', i], 0], ['var', s],
+        ['concat', ['slice', ['var', s], 0, ['var', i]], to, ['slice', ['var', s], ['+', ['var', i], 1]]]]]];
+  };
+  let expr = ['upcase', field];
+  for (const [from, to] of GREEK_TONOS) for (let k = 0; k < 2; k++) expr = swap(expr, from, to);
+  return expr;
+};
 /** When each road class arrives in the tiles (OpenMapTiles): its chart line fades in over these zooms. */
 const ROAD_IN = { motorway: [3.5, 5], trunk: [5, 6.5], primary: [7, 8.5], secondary: [8.5, 10], tertiary: [10, 11.5],
   minor: [11.5, 13], busway: [11.5, 13], service: [13, 14.5], raceway: [13, 14.5] };
@@ -462,10 +479,10 @@ function style(name, mode) {
       'text-anchor': 'left', 'text-offset': ['literal', [1.0, 0.05]], 'text-optional': true, 'symbol-sort-key': 4.2 },
     paint: { 'text-color': P.placeMajor, 'text-halo-color': P.halo, 'text-halo-width': 1.5, 'icon-opacity': fade(16, 16.3), 'text-opacity': fade(17, 17.3) } });
   omt('place', 'label-suburb', 'symbol', { minzoom: 11.5, maxzoom: 15.6, filter: inList('class', ['suburb', 'quarter']),
-    layout: { 'text-field': ['upcase', LOCAL_NAME], 'text-font': F_BOLD, 'text-size': 12, 'text-letter-spacing': 0.08, 'symbol-sort-key': 5 },
+    layout: { 'text-field': upcaseName(LOCAL_NAME), 'text-font': F_BOLD, 'text-size': 12, 'text-letter-spacing': 0.08, 'symbol-sort-key': 5 },
     paint: { 'text-color': P.place, 'text-opacity': fade(11.5, 12.1, 15, 15.6), 'text-halo-color': P.halo, 'text-halo-width': sat ? 1.75 : 1.5 } });
   omt('place', 'label-neighbourhood', 'symbol', { minzoom: 13.8, maxzoom: 16.4, filter: inList('class', ['neighbourhood']),
-    layout: { 'text-field': ['upcase', LOCAL_NAME], 'text-font': F_BOLD, 'text-size': 10.5, 'text-letter-spacing': 0.08, 'symbol-sort-key': 5 },
+    layout: { 'text-field': upcaseName(LOCAL_NAME), 'text-font': F_BOLD, 'text-size': 10.5, 'text-letter-spacing': 0.08, 'symbol-sort-key': 5 },
     paint: { 'text-color': P.labelMinor, 'text-opacity': fade(13.8, 14.4, 15.8, 16.4), 'text-halo-color': P.halo, 'text-halo-width': sat ? 1.75 : 1.5 } });
   // ---- places zoomed out (6 Nov): seas, countries, regions, cities with a dot, towns, villages, lakes, peaks ----
   const textHalo = { 'text-halo-color': P.halo, 'text-halo-width': sat ? 1.75 : 1.5 };
