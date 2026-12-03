@@ -10,9 +10,10 @@
 set -euo pipefail
 cd /work/pipeline
 URL="$1"; SRC="cache/$(basename "$URL")"; mkdir -p cache
-# Geofabrik sometimes refuses a runner for a while (14 Nov: 30 min): ≈ 20 min of retries, then fail clearly (a build
-# whose slice job failed downloads the leaf itself, from another runner).
-retry() { local what="$1"; shift; for i in $(seq 1 12); do "$@" && return 0; sleep $((i * 15)); done
+# Geofabrik sometimes refuses a runner for a while (14 Nov: 30 min; 1–2 Dec: curl 7 for longer than the 16 min of tries
+# then): ≈ 45 min of retries, then fail clearly (a build whose slice job failed downloads the leaf itself, from another
+# runner).
+retry() { local what="$1"; shift; for i in $(seq 1 18); do "$@" && return 0; [ "$i" = 18 ] || sleep $((i * 18)); done
           echo "[fetch] $what: Geofabrik unreachable" >&2; return 1; }
 # The address and its checksum are fetched together: during Geofabrik's daily update `-latest` points to the new dated
 # file a while before its .md5 exists (404s on 20 Nov, 15:35 UTC), so each try resolves again (≈ 20 min of tries).
