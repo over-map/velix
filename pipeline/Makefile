@@ -13,6 +13,10 @@ VALHALLA := $(DOCKER_RUN) $(VALHALLA_IMAGE)
 PLANETILER_IMAGE := $(call base,basemap,image)
 BASEMAP_ZOOM := $(call base,basemap,maxzoom)
 REGION_BOUNDS = $(shell python3 stages/bounds.py $(OUT)/region.geojson)
+# ghcr.io sometimes fails a runner's pull for minutes ("failed to resolve reference", 1–2 Dec 2026, planetiler and
+# gdal): try a pull or image build up to 6 times, 30 s → 2.5 min apart (≈ 7.5 min), then fail.
+retry = for i in 1 2 3 4 5 6; do $(1) && break; [ $$i = 6 ] && exit 1; echo "[docker] retry $$i: $(2)" >&2; sleep $$((i * 30)); done
+pull = $(call retry,docker pull -q $(1) >/dev/null,$(1))
 
 .PHONY: test pack tools slice extract elevation prepare tiles hazards routes basemap overlays package validate smoke clean
 
@@ -22,7 +26,7 @@ test: tools
 	$(TOOLS) python -m unittest discover -s tests -v
 
 tools:
-	docker build -q -t $(TOOLS_IMAGE) -f Dockerfile.tools .
+	@$(call retry,docker build -q -t $(TOOLS_IMAGE) -f Dockerfile.tools .,$(TOOLS_IMAGE))
 
 # Download Geofabrik leaves once and cut them for the run's regions (REGIONS="id …", default all): the Region pack
 # workflow's slice jobs. extract then merges slices/<region>/*.osm.pbf instead of downloading. LEAVES="alsace lorraine"
@@ -39,6 +43,7 @@ prepare: tools
 	$(TOOLS) python stages/prepare_routing.py
 
 tiles:
+	@$(call pull,$(VALHALLA_IMAGE))
 	$(VALHALLA) bash stages/tiles.sh
 
 hazards: tools
@@ -56,6 +61,7 @@ routes: tools
 # every region.
 basemap: tools
 	$(TOOLS) python stages/planetiler_sources.py
+	@$(call pull,$(PLANETILER_IMAGE))
 	docker run --rm -v "$(ROOT)/pipeline/out:/out" -v "$(ROOT)/pipeline/cache:/cache" $(PLANETILER_IMAGE) \
 	  --osm-path=/out/$(REGION)/map.osm.pbf --download-dir=/cache/planetiler \
 	  --water_polygons_path=/cache/planetiler/water-polygons-split-3857.zip \
@@ -76,6 +82,7 @@ validate: tools
 
 smoke: tools
 	$(TOOLS) python stages/smoke_trips.py
+	@$(call pull,$(VALHALLA_IMAGE))
 	$(VALHALLA) bash stages/smoke_routes.sh
 	$(TOOLS) python stages/smoke.py
 
