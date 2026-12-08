@@ -127,12 +127,6 @@ final class ScreenSnapshotTests: XCTestCase {
         check(SearchView(app: app(), purpose: .destination, query: "Navig", offline: true, onDone: { _ in }), named: "S2e-offline")
         // S3 "From" (8 Dec): Your location first, then Home, Work and recents.
         check(SearchView(app: app(), purpose: .origin, onDone: { _ in }), named: "S2i-from")
-        // The start above "Where to?" (Filippo, 8 Dec, as in Google Maps): typing in it, and a start picked.
-        check(SearchView(app: app(), purpose: .destination, editingStart: true, onDone: { _ in }), named: "S2j-startField")
-        let picked = app()
-        picked.origin = Place(id: "d", name: "Piazza del Duomo", subtitle: "", kind: .poi, lat: 45.4641, lon: 9.1919)
-        picked.preview = AppSamples.politecnico   // keeps the start when Search appears (a plan is open)
-        check(SearchView(app: picked, purpose: .destination, onDone: { _ in }), named: "S2k-startPicked")
     }
 
     // MARK: Search first: the picked place, then Find route (Filippo, 2 Nov)

@@ -59,59 +59,40 @@ struct SearchBar: View {
     }
 }
 
-/// Focused search field (S2): ink ring, clear button, Cancel. A destination search adds the start's row above or
-/// below it (``SearchView``), in the same column, left of Cancel.
-struct SearchField<Above: View, Below: View>: View {
+/// Focused search field (S2): ink ring, clear button, Cancel.
+struct SearchField: View {
     @Binding var text: String
-    /// "Start from" when picking where a route starts.
+    /// "Start from" when picking where a route starts (S3 "From").
     var prompt = "Where to?"
-    var icon: VelixIcon = .search
     var onCancel: () -> Void = {}
-    @ViewBuilder var above: () -> Above
-    @ViewBuilder var below: () -> Below
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: CGFloat.velix.s) {
-            VStack(spacing: CGFloat.velix.xs) {
-                above()
-                field
-                below()
+        HStack(spacing: CGFloat.velix.s) {
+            HStack(spacing: 10) {
+                VelixIconView(.search, size: 20).foregroundStyle(Color.velix.ink)
+                TextField(prompt, text: $text)
+                    .velixType(.body)
+                    .foregroundStyle(Color.velix.ink)
+                    .tint(Color.velix.ink)
+                    .focused($focused)
+                    .submitLabel(.search)
+                if !text.isEmpty {
+                    Button { text = "" } label: { VelixIconView(.circleX, size: 20).foregroundStyle(Color.velix.ink3) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
+                }
             }
+            .padding(.horizontal, CGFloat.velix.s)
+            .frame(minHeight: 52)
+            .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.velix.ink, lineWidth: 2))
             Button("Cancel", action: onCancel)
                 .velixType(.bodyBold)
                 .foregroundStyle(Color.velix.ink)
                 .frame(minHeight: CGFloat.velix.touch.min)
-                .padding(.bottom, 4)
         }
         .onAppear { focused = true }
-    }
-
-    private var field: some View {
-        HStack(spacing: 10) {
-            VelixIconView(icon, size: 20).foregroundStyle(Color.velix.ink)
-            TextField(prompt, text: $text)
-                .velixType(.body)
-                .foregroundStyle(Color.velix.ink)
-                .tint(Color.velix.ink)
-                .focused($focused)
-                .submitLabel(.search)
-            if !text.isEmpty {
-                Button { text = "" } label: { VelixIconView(.circleX, size: 20).foregroundStyle(Color.velix.ink3) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
-            }
-        }
-        .padding(.horizontal, CGFloat.velix.s)
-        .frame(minHeight: 52)
-        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.velix.ink, lineWidth: 2))
-    }
-}
-
-extension SearchField where Above == EmptyView, Below == EmptyView {
-    init(text: Binding<String>, prompt: String = "Where to?", icon: VelixIcon = .search, onCancel: @escaping () -> Void = {}) {
-        self.init(text: text, prompt: prompt, icon: icon, onCancel: onCancel, above: { EmptyView() }, below: { EmptyView() })
     }
 }
 

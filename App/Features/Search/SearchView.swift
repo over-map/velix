@@ -21,14 +21,11 @@ struct SearchView: View {
     @State private var searched: Bool
     @State private var offline: Bool
     @State private var setting: SearchPurpose?
-    /// The start field is the one being typed in (Filippo, 8 Dec: pick the start where you type the destination, as
-    /// in Google Maps). Picking a start sets ``AppModel/origin`` and goes back to "Where to?".
-    @State private var editingStart: Bool
     /// Snapshot tests: show these results without searching.
     private let preset: Bool
 
     init(app: AppModel, purpose: SearchPurpose, query: String = "", results: [Place]? = nil, offline: Bool = false,
-         editingStart: Bool = false, onDone: @escaping (Place?) -> Void) {
+         onDone: @escaping (Place?) -> Void) {
         self.app = app
         self.purpose = purpose
         self.onDone = onDone
@@ -36,13 +33,13 @@ struct SearchView: View {
         _results = State(initialValue: results ?? [])
         _searched = State(initialValue: results != nil)
         _offline = State(initialValue: offline)
-        _editingStart = State(initialValue: editingStart)
         preset = results != nil || offline
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            top.padding(.horizontal, CGFloat.velix.m).padding(.top, CGFloat.velix.xs).padding(.bottom, CGFloat.velix.s)
+            SearchField(text: $query, prompt: purpose == .origin ? "Start from" : "Where to?", onCancel: { onDone(nil) })
+                .padding(.horizontal, CGFloat.velix.m).padding(.top, CGFloat.velix.xs).padding(.bottom, CGFloat.velix.s)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) { content }
                     .padding(.horizontal, CGFloat.velix.m)
@@ -51,8 +48,6 @@ struct SearchView: View {
         }
         .background(Color.velix.canvas)
         .task(id: query) { await run() }
-        // Each destination search starts from the phone's position (a start picked before lasts one plan).
-        .onAppear { if purpose == .destination, !preset, app.destination == nil, app.preview == nil { app.origin = nil } }
         .fullScreenCover(item: $setting) { p in
             SearchView(app: app, purpose: p) { place in
                 setting = nil
@@ -60,64 +55,6 @@ struct SearchView: View {
                 if p == .setHome { app.state.home = place } else { app.state.work = place }
             }
         }
-    }
-
-    // MARK: Fields
-
-    /// Picking: the start while its field is the one typed in, else what Search opened for.
-    private var picking: SearchPurpose { editingStart ? .origin : purpose }
-
-    /// A destination search shows the start above "Where to?" (Your location unless one is picked); either can be the
-    /// field typed in, the other a row that switches to it.
-    @ViewBuilder private var top: some View {
-        if purpose == .destination {
-            SearchField(text: $query, prompt: editingStart ? "Start from" : "Where to?",
-                        icon: editingStart ? startIcon : .search, onCancel: { onDone(nil) }) {
-                if editingStart { EmptyView() } else { fieldRow(startIcon, startName, ink: true, label: "Start from \(startName)",
-                                                                hint: "Double-tap to pick where the route starts.") { switchTo(start: true) } }
-            } below: {
-                if editingStart { fieldRow(.search, "Where to?", ink: false, label: "Where to?",
-                                           hint: "Double-tap to search for a place.") { switchTo(start: false) } } else { EmptyView() }
-            }
-            .id(editingStart)   // a new field takes the focus
-        } else {
-            SearchField(text: $query, prompt: purpose == .origin ? "Start from" : "Where to?", onCancel: { onDone(nil) })
-        }
-    }
-
-    private var startName: String { app.origin?.name ?? Place.yourLocation.name }
-    private var startIcon: VelixIcon { app.origin == nil ? .locate : .mapPin }
-
-    private func switchTo(start: Bool) {
-        query = ""; results = []; searched = false
-        editingStart = start
-    }
-
-    /// The field not being typed in: same size and place as the search field, without its ring.
-    private func fieldRow(_ icon: VelixIcon, _ text: String, ink: Bool, label: String, hint: String,
-                          action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                VelixIconView(icon, size: 20).foregroundStyle(Color.velix.ink)
-                Text(text).velixType(.body).foregroundStyle(ink ? Color.velix.ink : Color.velix.ink2).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, CGFloat.velix.s)
-            .frame(minHeight: 52)
-            .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.velix.line, lineWidth: 1.5))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
-    }
-
-    /// A row tapped: the start (then back to "Where to?"), or the place Search opened for.
-    private func pick(_ place: Place) {
-        guard editingStart else { return onDone(place) }
-        app.origin = place.id == Place.yourLocation.id ? nil : place
-        switchTo(start: false)
     }
 
     // MARK: States
@@ -131,7 +68,7 @@ struct SearchView: View {
             noMatch
         } else if typing {
             ForEach(Array(results.enumerated()), id: \.element.id) { i, p in row(p, divider: i > 0) }
-        } else if picking == .destination, app.state.home == nil, app.state.work == nil, app.state.recents.isEmpty {
+        } else if purpose == .destination, app.state.home == nil, app.state.work == nil, app.state.recents.isEmpty {
             firstUse
         } else {
             saved(recentSubtitle: nil)
@@ -140,14 +77,14 @@ struct SearchView: View {
 
     /// Home and Work first, then RECENT (up to 5).
     @ViewBuilder private func saved(recentSubtitle: String?) -> some View {
-        if picking == .origin {
+        if purpose == .origin {
             let here = Place.yourLocation
             row(here, title: here.name, subtitle: "", icon: .tile(.locate), divider: false)
         }
-        if picking == .destination || picking == .origin {
-            if let home = app.state.home { row(home, title: "Home", subtitle: home.name, icon: .tile(.house), divider: picking == .origin) }
+        if purpose == .destination || purpose == .origin {
+            if let home = app.state.home { row(home, title: "Home", subtitle: home.name, icon: .tile(.house), divider: purpose == .origin) }
             if let work = app.state.work {
-                row(work, title: "Work", subtitle: work.name, icon: .tile(.briefcase), divider: app.state.home != nil || picking == .origin)
+                row(work, title: "Work", subtitle: work.name, icon: .tile(.briefcase), divider: app.state.home != nil || purpose == .origin)
             }
         }
         let recents = Array(app.state.recents.prefix(AppState.recentsShown))
@@ -202,7 +139,7 @@ struct SearchView: View {
 
     private func row(_ place: Place, title: String? = nil, subtitle: String? = nil, icon: ListRow<Text>.Leading? = nil,
                      divider: Bool) -> some View {
-        Button { pick(place) } label: {
+        Button { onDone(place) } label: {
             HStack(spacing: CGFloat.velix.s) {
                 leading(place, icon)
                 VStack(alignment: .leading, spacing: 0) {
