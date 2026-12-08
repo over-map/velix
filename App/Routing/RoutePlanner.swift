@@ -271,13 +271,14 @@ struct RoutePlanner: Sendable {
     }
 
     /// Cargo / kids: the quickest candidate that meets every rule, or the rule that blocks.
-    /// City: among the candidates at most `cityTimeCap` slower than Fastest, the lowest `score` (see there).
+    /// Every other type keeps only the candidates at most its ``RideType/bestTimeCap`` slower than Fastest (Fastest
+    /// alone if none fits). City: among those, the lowest `score` (see there).
     /// Other ride types: the lowest time + penalty (seconds per metre that breaks a rule); never blocked, and what
     /// remains is shown on the route (the design's City Best keeps 70 m of cobbles with "No cobbles" on).
     private func choose(_ candidates: [RouteOption], rules: RuleSet, fastest: RouteOption?) -> (option: RouteOption, blocking: Rule?) {
         var candidates = candidates
-        if rules.rideType == .city, let fastest {
-            let within = candidates.filter { $0.seconds <= Self.cityLimit(fastestSeconds: fastest.seconds) }
+        if let fastest, let cap = rules.rideType.bestTimeCap {
+            let within = candidates.filter { $0.seconds <= Self.bestLimit(fastestSeconds: fastest.seconds, cap: cap) }
             candidates = within.isEmpty ? [fastest] : within
         }
         let scored = candidates.map { c in (c, RuleChecker.violations(of: rules.active, in: c.analysis)) }
@@ -332,13 +333,12 @@ struct RoutePlanner: Sendable {
     /// City's main-roads candidate: Valhalla `use_roads` (City's own is 0.15; 0.5 still zig-zags through back streets).
     static let mainRoadsUseRoads = 0.75
 
-    // City's Best (Filippo, 26 Nov): at most `cityTimeCap` slower than Fastest; within that, the fewest big cobbles,
+    // City's Best (Filippo, 26 Nov): at most 20 % (``RideType/bestTimeCap``) slower than Fastest; within that, the fewest big cobbles,
     // then the fewest turns (60° and more) and traffic lights ("more important than tram rails"), then the fewest
     // tram rails along the way, then the most bike lane, in this order of weight. Riding time only breaks ties.
 
-    /// City Best may be this share slower than Fastest, never more.
-    static let cityTimeCap = 0.20
-    static func cityLimit(fastestSeconds: Double) -> Double { fastestSeconds * (1 + cityTimeCap) + 1 }
+    /// The slowest Best may be: Fastest plus the ride type's cap (and a second of rounding).
+    static func bestLimit(fastestSeconds: Double, cap: Double) -> Double { fastestSeconds * (1 + cap) + 1 }
     /// City: a metre of big cobbles (rank 1).
     static let bigCobbleWeight = 3.0
     /// City: a turn of 60° or more at a junction (rank 2).

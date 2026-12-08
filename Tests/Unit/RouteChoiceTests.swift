@@ -103,8 +103,14 @@ struct RouteChoiceTests {
         #expect(RoutePlanner.cityTimeWeight * 60 < RoutePlanner.lightWeight)
     }
 
+    @Test func everyBestButCargoIsCappedAgainstFastest() {
+        // Filippo, 8 Dec: no long Best detours for any ride type. Off-road types get more room.
+        let limits = RideType.allCases.map { t in t.bestTimeCap.map { RoutePlanner.bestLimit(fastestSeconds: 600, cap: $0) } }
+        #expect(limits == [721, 721, 721, 811, 901, nil])
+    }
+
     @Test func cityBestIsAtMostAFifthSlowerThanFastest() {
-        #expect(RoutePlanner.cityLimit(fastestSeconds: 600) == 721)
+        #expect(RoutePlanner.bestLimit(fastestSeconds: 600, cap: RideType.city.bestTimeCap!) == 721)
         // Within the cap, 6 fewer turns win over 100 s.
         var quick = RouteAnalysis(shape: [], edges: []), calm = quick
         quick.turns = 8

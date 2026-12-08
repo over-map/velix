@@ -183,9 +183,9 @@ enum GoldenExpectations {
             #expect(best.busyMeters < 2500, "City Best on lane-less main roads: \(Int(best.busyMeters)) m")
             #expect(best.turns <= fastest.turns + 12, "City Best turns \(best.turns), Fastest \(fastest.turns)")
         }
-        if type == .city, let f = o.fastest {
-            #expect(o.best.seconds <= RoutePlanner.cityLimit(fastestSeconds: f.seconds),
-                    "\(trip) City Best \(Int(o.best.seconds)) s, over Fastest \(Int(f.seconds)) s + \(Int(RoutePlanner.cityTimeCap * 100)) %")
+        if let cap = type.bestTimeCap, let f = o.fastest {
+            #expect(o.best.seconds <= RoutePlanner.bestLimit(fastestSeconds: f.seconds, cap: cap),
+                    "\(trip) \(type.name) Best \(Int(o.best.seconds)) s, over Fastest \(Int(f.seconds)) s + \(Int(cap * 100)) %")
         }
         if type == .city {
             #expect(best.hazardCount(.steps) == 0 || best.hazards.filter { $0.type == .steps }.allSatisfy { $0.distanceAlong < 50 })
