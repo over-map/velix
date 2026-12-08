@@ -76,8 +76,10 @@ const PLACE_NAME = ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get
 const LOCAL_NAME = ['get', 'name'];
 /** Capitals without Greek accents (3 Dec, Athens on the phone: ΠΛ'ΑΚΑ): `upcase` keeps the tonos (ά → Ά), but Greek
  *  drops it in capitals (ΠΛΑΚΑ). The style language has no replace, so each accented capital is swapped by index-of +
- *  slice, twice per letter (one accent per word). Not 3: MapLibre Native (6.31) then drops the whole style without
- *  an error (21 nested swaps; 14 load). Other scripts pass through unchanged. */
+ *  slice, once per letter (a name with the same accented letter twice keeps the second tonos). Not twice: 14 nested
+ *  swaps load, but the riding map then grows past 1.2 GB in seconds and iOS kills the app on an iPhone 11 (8 Dec);
+ *  7 ride at 220–260 MB. At 21, MapLibre Native (6.31) drops the whole style without an error. Other scripts pass
+ *  through unchanged. */
 const GREEK_TONOS = [['Ά', 'Α'], ['Έ', 'Ε'], ['Ή', 'Η'], ['Ί', 'Ι'], ['Ό', 'Ο'], ['Ύ', 'Υ'], ['Ώ', 'Ω']];
 const upcaseName = (field) => {
   let n = 0;
@@ -88,7 +90,7 @@ const upcaseName = (field) => {
         ['concat', ['slice', ['var', s], 0, ['var', i]], to, ['slice', ['var', s], ['+', ['var', i], 1]]]]]];
   };
   let expr = ['upcase', field];
-  for (const [from, to] of GREEK_TONOS) for (let k = 0; k < 2; k++) expr = swap(expr, from, to);
+  for (const [from, to] of GREEK_TONOS) expr = swap(expr, from, to);
   return expr;
 };
 /** When each road class arrives in the tiles (OpenMapTiles): its chart line fades in over these zooms. */
