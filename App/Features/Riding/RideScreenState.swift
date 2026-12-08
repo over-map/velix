@@ -177,7 +177,12 @@ struct RideScreenState: Equatable {
               ![.arrive, .straight, .merge].contains(turn.maneuver) else { return nil }
         let at = ((position + turn.meters) / 10).rounded() * 10 + streetPast
         guard at < track.length else { return nil }
-        return .init(at: track.point(at: at), name: turn.street)
+        return .init(at: track.point(at: at), name: turn.street, side: side(of: turn.maneuver))
+    }
+
+    /// The side a turn goes to (a roundabout's exit isn't known: right, as traffic goes round it in most of Europe).
+    static func side(of maneuver: Maneuver) -> MapRouteModel.Street.Side {
+        [.left, .slightLeft, .sharpLeft, .uTurn].contains(maneuver) ? .left : .right
     }
 
     /// The near stretches: from 200 m marks, 400 m long, a new one every 200 m (MapLibre's 256-step gradient ramp

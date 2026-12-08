@@ -122,6 +122,7 @@ struct RouteTrackTests {
         let turn = RideTurn(maneuver: .left, meters: 500, street: "Via Pacini", secondsLeft: 300, metersLeft: 1500)
         let s = try #require(RideScreenState.street(turn, position: t.position, track: t))
         #expect(s.name == "Via Pacini")
+        #expect(s.side == .left)                              // a left turn: the tag reaches right, off the line
         #expect(s.at.lon > 9.2127 && s.at.lat > 45.4701)     // on the new street, north of the corner
         #expect(abs(Geo.distance(s.at, shape[1]) - RideScreenState.streetPast) < 15)
         // No name ("Turn left." on an unnamed way), straight on, arriving: no tag.
@@ -135,6 +136,15 @@ struct RouteTrackTests {
         #expect(RideScreenState.street(merge, position: t.position, track: t) == nil)
         let reached = RideTurn(maneuver: .left, meters: 5, street: "Via Pacini", secondsLeft: 300, metersLeft: 1500)
         #expect(RideScreenState.street(reached, position: t.position, track: t) == nil)
+    }
+
+    @Test func theStreetTagStandsOnTheTurnsSide() {
+        #expect([Maneuver.left, .slightLeft, .sharpLeft, .uTurn].allSatisfy { RideScreenState.side(of: $0) == .left })
+        #expect([Maneuver.right, .slightRight, .sharpRight, .roundabout].allSatisfy { RideScreenState.side(of: $0) == .right })
+        // One image per name and side: a street turned into from either side gets its own tag.
+        let at = LatLon(lat: 45.47, lon: 9.2)
+        #expect(MapRouteModel.Street(at: at, name: "Via Pacini", side: .left).id
+                != MapRouteModel.Street(at: at, name: "Via Pacini", side: .right).id)
     }
 
     @Test func offRouteFixesDoNotMoveIt() {
