@@ -55,13 +55,17 @@ struct MapRouteModel: Equatable, Sendable {
     /// Riding: the street of the next turn, on the route just past it (``StreetTag``).
     var street: Street?
     struct Street: Equatable, Sendable {
+        /// Which way the turn goes: the tag stands to the other side of its point, toward the middle of the screen
+        /// and off the line (Filippo, 8 Dec: "more distant from the tube… left or right, not central").
+        enum Side: String, Sendable { case left, right }
         var at: LatLon
         var name: String
-        /// Stable per name (the map keeps an image per id): FNV-1a of the name, in hex.
+        var side: Side = .right
+        /// Stable per name and side (the map keeps an image per id): FNV-1a of the name, in hex, then the side.
         var id: String {
             var h: UInt64 = 0xcbf2_9ce4_8422_2325
             for b in name.utf8 { h = (h ^ UInt64(b)) &* 0x100_0000_01b3 }
-            return String(h, radix: 16)
+            return String(h, radix: 16) + side.rawValue.prefix(1)
         }
     }
     var nearWindows: [NearWindow] = []
@@ -184,7 +188,7 @@ struct MapRouteModel: Equatable, Sendable {
             let on = l.pieces.max { Geo.length($0) < Geo.length($1) } ?? l.line
             f.append(point(Self.keyPoint(on.count > 1 ? on : l.line), ["role": "key", "key": l.key, "focus": l.state == .focus]))
         }
-        if let street { f.append(point(street.at, ["role": "street", "id": street.id])) }
+        if let street { f.append(point(street.at, ["role": "street", "id": street.id, "side": street.side.rawValue])) }
         if let puck { f.append(point(puck, ["role": "puck", "heading": heading])) }
         return collection(f)
     }

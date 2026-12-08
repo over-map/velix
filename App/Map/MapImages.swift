@@ -7,8 +7,8 @@ import UIKit
 enum MapImages {
     /// Avoided-road tag texts by id, set with the route (`avoided-<id>-<mode>`).
     static var avoidedTexts: [String: String] = [:]
-    /// Next-turn street names by id (`street-<id>-<mode>`, ``MapRouteModel/Street``).
-    static var streetTexts: [String: String] = [:]
+    /// Next-turn street names and sides by id (`street-<id>-<mode>`, ``MapRouteModel/Street``).
+    static var streetTexts: [String: (name: String, side: MapRouteModel.Street.Side)] = [:]
 
     static func image(named name: String) -> UIImage? {
         var parts = name.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
@@ -30,7 +30,7 @@ enum MapImages {
         case "end": return end(pal)
         case "puck": return puck(CGFloat(Int(parts.last ?? "34") ?? 34), pal)
         case "avoided": return avoidedTexts[parts.dropFirst().joined(separator: "-")].flatMap { swiftUI(AvoidedTag(reason: $0), mode) }
-        case "street": return streetTexts[parts.dropFirst().joined(separator: "-")].flatMap { swiftUI(StreetTag(name: $0), mode) }
+        case "street": return streetTexts[parts.dropFirst().joined(separator: "-")].flatMap { swiftUI(StreetTag(name: $0.name, side: $0.side), mode, padding: 0) }
         case "ev": return euroVelo(parts.dropFirst().joined(separator: "-"))
         case "key": return parts.count >= 2 ? Int(parts[1]).flatMap { swiftUI(RouteKeyTile(number: $0, focused: parts.last == "sel"), mode) } : nil
         default: return nil
@@ -39,8 +39,9 @@ enum MapImages {
 
     // MARK: SwiftUI components
 
-    private static func swiftUI(_ view: some View, _ mode: MapMode) -> UIImage? {
-        let r = ImageRenderer(content: view.environment(\.colorScheme, mode == .night ? .dark : .light).padding(1))
+    /// `padding`: room for antialiasing at the edges; 0 where the image's corner is its anchor (the street tag's tail).
+    private static func swiftUI(_ view: some View, _ mode: MapMode, padding: CGFloat = 1) -> UIImage? {
+        let r = ImageRenderer(content: view.environment(\.colorScheme, mode == .night ? .dark : .light).padding(padding))
         r.scale = UIScreen.main.scale
         return r.uiImage
     }
