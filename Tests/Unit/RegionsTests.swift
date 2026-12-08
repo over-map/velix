@@ -129,6 +129,46 @@ struct RegionsTests {
         pack.cancel("lombardy")
     }
 
+    @Test @MainActor func aBackgroundRunInstallsUpdatesAndStopsCleanlyWhenItsTimeIsUp() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "velix-bgrun-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pack = PackService(base: dir, downloader: StalledDownloader(), catalog: { RegionCatalog(schema: 1, regions: []) })
+        let old = RegionPackManifest(schema: 1, pack: "lombardy", name: "Lombardy", version: "2026.10", built: "2026-10-01",
+                                     valhalla: "3.9.0", bbox: [0, 0, 1, 1], files: [], downloadBytes: 1, unpackedBytes: 1,
+                                     budgetBytes: 1, sources: [])
+        pack.setForTesting(.ready(old), region: "lombardy")
+        pack.setCatalogForTesting(RegionCatalog(schema: 1, regions: [
+            .init(id: "lombardy", name: "Lombardy", tag: "pack-lombardy-2026.11", version: "2026.11", bbox: [0, 0, 1, 1],
+                  polygon: Self.box(0, 0, 1, 1), downloadBytes: 100,
+                  manifest: URL(string: "https://example.invalid/lombardy/manifest.json")!),
+        ]))
+        #expect(!pack.hasUpdateWork)                       // Update automatically off: nothing for a background run
+        pack.autoUpdate = true
+        pack.cancel("lombardy")
+        try await Self.until { pack.downloading == nil }
+        // The update was stopped by hand, so it counts as failed this launch; a fresh service starts clean.
+        let fresh = PackService(base: dir, downloader: StalledDownloader(), catalog: { RegionCatalog(schema: 1, regions: []) })
+        fresh.setForTesting(.ready(old), region: "lombardy")
+        fresh.setCatalogForTesting(pack.catalog)
+        #expect(!fresh.hasUpdateWork)
+        fresh.autoUpdate = true
+        #expect(fresh.hasUpdateWork && fresh.downloading == "lombardy")
+
+        let run = Task { await fresh.runUpdates() }
+        try await Task.sleep(for: .milliseconds(50))      // the run is under way
+        #expect(fresh.downloading == "lombardy")
+        fresh.pauseUpdates()                              // iOS: time's up
+        await run.value
+        #expect(fresh.downloading == nil && fresh.isInstalled("lombardy"))
+        fresh.installUpdates()
+        #expect(fresh.downloading == nil)                 // paused until Velix is in front again
+        #expect(fresh.hasUpdateWork)                      // not counted as a failure: the next run tries again
+        fresh.resumeUpdates()
+        #expect(fresh.downloading == "lombardy")
+        fresh.autoUpdate = false
+        fresh.cancel("lombardy")
+    }
+
     // MARK: The optional offline map (Filippo, 24 Nov)
 
     @Test func theCatalogSizeLeavesTheMapOutUnlessItIsOn() throws {

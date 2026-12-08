@@ -5,6 +5,7 @@ struct RootView: View {
     @State private var app: AppModel
     @State private var tab: TabBar.Tab = .ride
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheet: RideSheet?
     /// S0e–g: the download sheet over the live map, right after onboarding.
@@ -33,6 +34,11 @@ struct RootView: View {
         // P8: non-riding screens grow to XL (135 %) and reflow; riding screens cap lower (VelixType).
         .dynamicTypeSize(...DynamicTypeSize.velixScreenCap)
         .onChange(of: app.state.packAutoUpdate) { _, on in app.pack.autoUpdate = on }
+        .onChange(of: scenePhase) { _, phase in
+            // Pack updates go on with the phone locked (BackgroundUpdates); in front, they carry on here.
+            if phase == .background { BackgroundUpdates.scheduleIfNeeded(app.pack) }
+            if phase == .active { app.pack.resumeUpdates() }
+        }
         .onAppear { PerfLog.rootAppeared() }
         .task {
             app.pack.autoUpdate = app.state.packAutoUpdate

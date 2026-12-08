@@ -72,7 +72,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSLocationWhenInUseUsageDescription: "Velix uses your location to plan routes from where you are and to follow you while you ride. It never leaves your phone."
         NSLocationAlwaysAndWhenInUseUsageDescription: "Velix uses your location to plan routes from where you are and to follow you while you ride. It never leaves your phone."
-        UIBackgroundModes: [location, audio]   # audio: voice prompts with the screen locked (M7)
+        UIBackgroundModes: [location, audio, processing]   # audio: voice prompts with the screen locked (M7); processing: pack updates (BackgroundUpdates)
+        BGTaskSchedulerPermittedIdentifiers: [io.github.over-map.velix.pack-update]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: false
         UIAppFonts:

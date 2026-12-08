@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import UIKit
 
 /// The region packs as the screens see them (S0e–g, S1d, S8 offline map; Filippo, 2 Nov: several regions): the regions
 /// on offer (``catalog``), each one installed, downloading with bytes, or failed. `state` and `regionName` are the
@@ -40,8 +41,10 @@ final class PackService {
     }
     /// Maps that failed to download this launch (not retried until the next one, or the switch turned on again).
     private var failedMaps: Set<String> = []
-    /// The switch stopped the running update: not a failure (it comes back, as the switch now says).
+    /// The switch, or the end of a background run, stopped the running update: not a failure (it comes back).
     private var stoppedBySwitch = false
+    /// A background run ran out of time: no update starts until Velix is in front again or the next run.
+    private var paused = false
     /// The running download updates a region that stays usable (its old pack serves until the new one is in).
     private var updating = false
     /// Updates that failed this launch (not retried until the next one).
@@ -61,7 +64,7 @@ final class PackService {
     /// - Parameters:
     ///   - base: `RegionPack/` (one folder per region inside).
     ///   - catalog: the regions on offer (tests: a fixed list).
-    init(base: URL = RegionPack.directory, downloader: PackDownloading = URLSessionPackDownloader(),
+    init(base: URL = RegionPack.directory, downloader: PackDownloading = BackgroundPackDownloader.shared,
          catalog: @escaping () async throws -> RegionCatalog = { try await RegionPackCatalog.fetch() }) {
         self.base = base
         installerFor = { RegionPackInstaller(root: RegionPack.root($0, base: base), downloader: downloader) }
@@ -194,9 +197,35 @@ final class PackService {
 
     /// With Update automatically on and Wi-Fi, install the next newer pack of a downloaded region.
     func installUpdates() {
-        guard autoUpdate, isOnline, !isExpensive, task == nil,
+        guard autoUpdate, !paused, isOnline, !isExpensive, task == nil,
               let next = installed.first(where: { hasUpdate($0.pack) && !failedUpdates.contains($0.pack) }) else { return }
         install(next.pack)
+    }
+
+    /// Update work is left: an update running, or a newer pack that Update automatically would fetch.
+    var hasUpdateWork: Bool {
+        (task != nil && updating)
+            || (autoUpdate && installed.contains { hasUpdate($0.pack) && !failedUpdates.contains($0.pack) })
+    }
+
+    /// A background run (``BackgroundUpdates``, phone locked and idle): install the pending updates one after the
+    /// other; returns when none is left or ``pauseUpdates()`` stopped them.
+    func runUpdates() async {
+        paused = false
+        installUpdates()
+        while let running = task { await running.value }
+    }
+
+    /// The background run's time is up: stop the running update (its files so far stay for the next try).
+    func pauseUpdates() {
+        paused = true
+        if task != nil, updating { stoppedBySwitch = true; task?.cancel() }
+    }
+
+    /// Velix in front again: updates go on.
+    func resumeUpdates() {
+        paused = false
+        installUpdates()
     }
 
     /// Install a region's newest pack (the active region by default: first launch); resumes an interrupted download.
@@ -213,7 +242,10 @@ final class PackService {
         let update: Bool = if case .ready = previous { true } else { false }
         downloading = region
         updating = update
+        // Locking the phone mid-install: a little time to finish the file in hand (unpacking needs Velix running).
+        let assertion = BackgroundTime("pack \(region)")
         task = Task { [weak self] in
+            defer { assertion.end() }
             guard let self else { return }
             defer {
                 self.task = nil; self.downloading = nil; self.updating = false
@@ -257,7 +289,7 @@ final class PackService {
     /// asked). Returns whether one started.
     @discardableResult
     private func installNextMap() -> Bool {
-        guard offlineMap, task == nil,
+        guard offlineMap, !paused, task == nil,
               let next = installed.first(where: { !hasMap($0.pack) && !failedMaps.contains($0.pack) && $0.version != "side-loaded" })
         else { return false }
         install(next.pack)
@@ -311,4 +343,22 @@ extension RegionPackManifest {
     static let sideloaded = RegionPackManifest(schema: 1, pack: "lombardy", name: "Lombardy", version: "side-loaded",
                                                built: "", valhalla: "", bbox: [8.49785, 44.67991, 11.42765, 46.63535],
                                                files: [], downloadBytes: 0, unpackedBytes: 0, budgetBytes: 0, sources: [])
+}
+
+/// A little time to finish work when Velix leaves the screen (`beginBackgroundTask`), until ``end()`` or iOS's limit.
+@MainActor
+final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(_ name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
 }
