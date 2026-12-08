@@ -22,7 +22,7 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 
 ### 2.2 Small fixes found in the M11 phone checks (3 Dec)
 1. ~~**Resuming a pack download with an expired link restarts it from zero.**~~ Fixed 4 Dec: a resume that fails starts over from the asset's own address in the same attempt.
-2. **Background updates are invisible and stop when the phone locks.** Filippo chose a background download (8 Dec): §2.4 item 2.
+2. ~~**Background updates stop when the phone locks.**~~ Fixed 8 Dec (§2.4 item 2). They stay silent.
 3. ~~**Greek all-caps labels keep their accent**~~ Fixed 3 Dec (#89).
 4. ~~**Pipeline retries.**~~ Done 3 Dec (#88). Geofabrik (curl exit 7) and ghcr.io ("failed to resolve reference" for the planetiler and gdal images) failed from GitHub's runners in the first Europe run. Add longer retries with back-off to the leaf downloads and the `docker pull`s in `pipeline/` (Geofabrik is reachable again minutes later). Also give the golden test's 5000 ms timing check some CI headroom: it failed once at 5158 ms.
 5. **59 stray `2026.11.x` releases** from a mixed rerun on 2 Dec are not in the index. The monthly pruning removes them when they're two months old; nothing to do unless they get in the way.
@@ -32,7 +32,7 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 
 ### 2.4 Backlog round (Filippo, 8 Dec): one PR each, in this order
 1. ~~**Detour cap for every ride type.**~~ Done 8 Dec: City, E-bike, Road 20 %, Gravel 35 %, MTB 50 % over Fastest.
-2. **Pack updates in a background download** (§2.2 item 2): a background `URLSession` plus a `BGProcessingTask` so an update finishes with the phone locked.
+2. ~~**Pack updates in a background download**~~ Done 8 Dec: a background `URLSession` plus a `BGProcessingTask`; downloads go on with the phone locked (checked on iFil).
 3. **Next-turn street tag beside the line:** further from the route line, to its left or right rather than centred, clear of the map controls. Visual: Filippo sees it on the phone first.
 4. **Start from another place** (asked 19 and 29 Oct, the most requested): a "From" row on route options. New copy needs his OK; the approach to a far start is ridden first.
 5. **Riding in landscape:** the riding screens rotate; the rest stays portrait (no landscape design, bottom sheets up to 520 pt).
