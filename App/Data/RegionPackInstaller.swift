@@ -235,8 +235,11 @@ struct RegionPackInstaller: Sendable {
             }
             let asset = staging.appending(path: file.asset)
             let before = done
-            try await download(file.asset, from: folders, to: asset) { bytes in
-                progress(Double(before + bytes) / total)
+            // Already here: a background download finished it while Velix was suspended, or an unpack was cut short.
+            if (try? Self.verify(asset, bytes: file.bytes, sha256: file.sha256, label: file.asset)) == nil {
+                try await download(file.asset, from: folders, to: asset) { bytes in
+                    progress(Double(before + bytes) / total)
+                }
             }
             done += file.bytes
             do {

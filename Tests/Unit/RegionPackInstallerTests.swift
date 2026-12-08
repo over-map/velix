@@ -182,6 +182,49 @@ struct RegionPackInstallerTests {
         #expect(leftovers.isEmpty)
     }
 
+    @Test func aFileTheBackgroundSessionFinishedIsNotDownloadedAgain() async throws {
+        let release = tmp.appending(path: "release-bg")
+        try makeRelease(version: "2026.10", files: samplePack("a"), in: release)
+        // Velix was suspended: the background session put hazards' asset in staging, nobody unpacked it yet.
+        let staging = tmp.appending(path: "RegionPack/staging/2026.10")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: release.appending(path: "hazards.sqlite.xz"), to: staging.appending(path: "hazards.sqlite.xz"))
+        let log = DownloadLog()
+        let installed = try await installer(release: release, log: log).install(manifest: release.appending(path: "manifest.json"))
+        #expect(!log.all.contains("hazards.sqlite.xz"))
+        #expect(log.all.contains("routes.sqlite.xz"))
+        #expect(try Data(contentsOf: installed.file(.hazards)) == samplePack("a")["hazards.sqlite"])
+    }
+
+    @Test func aBackgroundDownloadKeepsItsDestinationAcrossInstalls() throws {
+        let home = "/var/mobile/Containers/Data/Application/AAAA"
+        let dest = URL(fileURLWithPath: home + "/Library/RegionPack/lombardy/staging/2026.12/hazards.sqlite.xz")
+        let kept = BackgroundPackDownloader.describe(dest, home: home)
+        #expect(kept == "~/Library/RegionPack/lombardy/staging/2026.12/hazards.sqlite.xz")
+        // After an app update the container can move: the file still goes inside the new one.
+        let moved = "/var/mobile/Containers/Data/Application/BBBB"
+        #expect(BackgroundPackDownloader.destination(of: kept, home: moved)?.path
+                == moved + "/Library/RegionPack/lombardy/staging/2026.12/hazards.sqlite.xz")
+        #expect(BackgroundPackDownloader.destination(of: nil) == nil)
+    }
+
+    @Test func aFinishedBackgroundDownloadLandsAtItsDestinationButNeverAnErrorPage() throws {
+        let home = tmp.path
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        func download(_ status: Int) throws -> (URL, HTTPURLResponse) {
+            let file = tmp.appending(path: "dl-\(status)")
+            try Data("bytes".utf8).write(to: file)
+            return (file, HTTPURLResponse(url: URL(string: "https://example.invalid/a.xz")!, statusCode: status,
+                                          httpVersion: nil, headerFields: nil)!)
+        }
+        let (ok, okResponse) = try download(200)
+        #expect(BackgroundPackDownloader.place(ok, response: okResponse, description: "~/staging/2026.12/a.xz", home: home) == nil)
+        #expect(try Data(contentsOf: tmp.appending(path: "staging/2026.12/a.xz")) == Data("bytes".utf8))
+        let (expired, expiredResponse) = try download(403)
+        #expect(BackgroundPackDownloader.place(expired, response: expiredResponse, description: "~/staging/2026.12/b.xz", home: home) != nil)
+        #expect(!FileManager.default.fileExists(atPath: tmp.appending(path: "staging/2026.12/b.xz").path))
+    }
+
     @Test func newVersionReplacesTheOldOne() async throws {
         let r1 = tmp.appending(path: "r1"), r2 = tmp.appending(path: "r2")
         try makeRelease(version: "2026.10", files: samplePack("a"), in: r1)
