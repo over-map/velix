@@ -28,6 +28,18 @@ enum RideType: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// How much slower than Fastest this type's Best may be (Filippo, 26 Nov for City; 8 Dec for the others).
+    /// Off-road types seek unpaved ways on purpose, so they get more room. Cargo / kids has none: it already takes
+    /// the quickest route that meets its hard rules.
+    var bestTimeCap: Double? {
+        switch self {
+        case .city, .ebike, .road: 0.20
+        case .gravel: 0.35
+        case .mtb: 0.50
+        case .cargo: nil
+        }
+    }
+
     /// Off-road types turn the difference line around: unpaved is what they look for, not what they avoid.
     var seeksUnpaved: Bool { self == .gravel || self == .mtb }
 

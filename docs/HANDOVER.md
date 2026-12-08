@@ -1,4 +1,4 @@
-# Velix handover (3 Dec 2026)
+# Velix handover (8 Dec 2026)
 
 This is for a new Claude Code session that knows nothing about the work so far. Read it after `CLAUDE.md`, and keep it current: when an item here is done, strike it or delete it in the same PR.
 
@@ -17,12 +17,12 @@ This is for a new Claude Code session that knows nothing about the work so far. 
 
 ## 2. What to do next, in order
 
-### 2.1 Phone signing: renew before Fri 11 Dec, 10:32 (Italy)
+### 2.1 Phone signing: renew before Tue 15 Dec, 13:58 (Italy)
 The free Personal Team profile expires then and the app stops opening on the iPhone. Rebuilding doesn't renew it; the steps are in the `velix-phone` skill, "Rules".
 
 ### 2.2 Small fixes found in the M11 phone checks (3 Dec)
 1. ~~**Resuming a pack download with an expired link restarts it from zero.**~~ Fixed 4 Dec: a resume that fails starts over from the asset's own address in the same attempt.
-2. **Background updates are invisible and stop when the phone locks.** "Update automatically" installs newer packs silently, one at a time, only while Velix is open and in front. Filippo took the untouched screen for "done". A small "Updating…" line in You → Offline map would need new copy (ask first); a background URLSession would let updates finish with the phone locked. Raise it with Filippo; don't build unasked.
+2. **Background updates are invisible and stop when the phone locks.** Filippo chose a background download (8 Dec): §2.4 item 2.
 3. ~~**Greek all-caps labels keep their accent**~~ Fixed 3 Dec (#89).
 4. ~~**Pipeline retries.**~~ Done 3 Dec (#88). Geofabrik (curl exit 7) and ghcr.io ("failed to resolve reference" for the planetiler and gdal images) failed from GitHub's runners in the first Europe run. Add longer retries with back-off to the leaf downloads and the `docker pull`s in `pipeline/` (Geofabrik is reachable again minutes later). Also give the golden test's 5000 ms timing check some CI headroom: it failed once at 5158 ms.
 5. **59 stray `2026.11.x` releases** from a mixed rerun on 2 Dec are not in the index. The monthly pruning removes them when they're two months old; nothing to do unless they get in the way.
@@ -30,21 +30,16 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 ### 2.3 The monthly pack run
 *Region pack* runs by itself on the 1st at 03:00 UTC, builds all 223 regions (≈ 14 h), signs and publishes. Check it the next day: every build green, the index updated (`pack-index` release), the golden job green. If something failed, see §5 "Pack runs".
 
-### 2.4 Backlog: raised and never decided (ask Filippo when relevant; don't build unasked)
-1. **Picking a start point other than the current location.** Asked 19 Oct and 29 Oct: "I can't set an origin and destination in the app, only the destination". DECISIONS (18 Oct) deferred it. `RouteOptionsModel` plans only from `app.location`. This is the most-requested missing feature.
-2. **Hazards on the browse map.** 29 Oct: "Perhaps they are more useful in browsing mode and free driving modes… only show cobbles, steps, and steep climbs". There's no free-ride mode, and steep climbs aren't in the pack sidecar.
-3. **A cap on long Best detours.** Noted "still to do" on 19 Oct; the Road golden trip 6 tolerance was raised instead. City Best got a 20 % cap on 26 Nov; the other ride types have none.
-4. **Unanswered questions from 29 Oct:**
-   - keep or remove the "Why this route → On your route" hazard text rows;
-   - whether tram *crossings* should count in route scoring (today only rails running along the street do).
-5. **The `trenitalia://` URL scheme has never been verified on a device.** It's in `App/Transit/TransitCopy.swift` and falls back to the App Store page.
-6. **Unanswered questions from 7 Nov:**
-   - the next-turn street tag can sit under the map controls;
-   - country and region borders are hidden under satellite imagery.
-7. **Riding in landscape.** The app is portrait-only, Filippo asked on 7 Nov and didn't follow up.
-8. **An exact battery %/h.** Optional: Filippo said "no more rides". Today's figure is "under 10 %/h".
-9. **Outside-region check:** DECISIONS (18 Oct) says it uses the pack bbox ("polygon later"). `coverage.geojson` may already cover this, so check before doing anything.
-10. **Local branches:** many are merged and can be deleted. Ask first. `destination-preview` and `phone-test` have commits not in `main`; both can go once Filippo agrees.
+### 2.4 Backlog round (Filippo, 8 Dec): one PR each, in this order
+1. ~~**Detour cap for every ride type.**~~ Done 8 Dec: City, E-bike, Road 20 %, Gravel 35 %, MTB 50 % over Fastest.
+2. **Pack updates in a background download** (§2.2 item 2): a background `URLSession` plus a `BGProcessingTask` so an update finishes with the phone locked.
+3. **Next-turn street tag beside the line:** further from the route line, to its left or right rather than centred, clear of the map controls. Visual: Filippo sees it on the phone first.
+4. **Start from another place** (asked 19 and 29 Oct, the most requested): a "From" row on route options. New copy needs his OK; the approach to a far start is ridden first.
+5. **Riding in landscape:** the riding screens rotate; the rest stays portrait (no landscape design, bottom sheets up to 520 pt).
+6. **Housekeeping:** outside-region check against `coverage.geojson` if it's a polygon; delete local branches (archive the unmerged ones as tags first).
+
+Answered on 8 Dec: tram *crossings* don't count in scoring; `trenitalia://` works on his phone.
+Still open: keep or remove the "Why this route → On your route" hazard rows; country and region borders hidden under satellite imagery.
 
 **Dropped, don't bring back:**
 - Apple Health and Strava;
@@ -56,7 +51,9 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 - the cold-start fixes (start is already ≈ 0.15 s);
 - dark satellite;
 - a map style remembered per ride type (it's per session now);
-- more M10 test rides.
+- more M10 test rides;
+- hazards on the browse map (8 Dec);
+- an exact battery %/h (8 Dec: no more rides).
 
 ### 2.5 M10 PR 4: demo, last (plan agreed on 6 Nov: "Script + recorded clips (Recommended)")
 - Install a Release build on the phone and run a smoke pass.
