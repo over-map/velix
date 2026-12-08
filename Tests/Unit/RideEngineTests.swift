@@ -138,6 +138,22 @@ struct RouteTrackTests {
         #expect(RideScreenState.street(reached, position: t.position, track: t) == nil)
     }
 
+    /// Filippo, 8 Dec: the tag flickered. Position + metres to the turn wobbles by a few metres from fix to fix, and
+    /// rounding it to 10 m flipped the tag between two places. The turn sits on a shape vertex: snap to it.
+    @Test func theStreetTagHoldsStillAsTheFixesWobble() throws {
+        var t = RouteTrack(shape: shape)
+        t.update(LatLon(lat: 45.4701, lon: 9.2064))
+        let turnAt = t.along[1]
+        var places = Set<String>()
+        for wobble in stride(from: -6.0, through: 6.0, by: 1.5) {
+            let turn = RideTurn(maneuver: .left, meters: turnAt - t.position + wobble, street: "Via Pacini",
+                                secondsLeft: 300, metersLeft: 1500)
+            let s = try #require(RideScreenState.street(turn, position: t.position, track: t))
+            places.insert("\(s.at.lat),\(s.at.lon)")
+        }
+        #expect(places.count == 1)
+    }
+
     @Test func theStreetTagStandsOnTheTurnsSide() {
         #expect([Maneuver.left, .slightLeft, .sharpLeft, .uTurn].allSatisfy { RideScreenState.side(of: $0) == .left })
         #expect([Maneuver.right, .slightRight, .sharpRight, .roundabout].allSatisfy { RideScreenState.side(of: $0) == .right })

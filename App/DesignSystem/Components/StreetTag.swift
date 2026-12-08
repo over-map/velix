@@ -13,31 +13,50 @@ struct StreetTag: View {
     static let lift: CGFloat = 18
 
     var body: some View {
-        VStack(alignment: side == .right ? .trailing : .leading, spacing: 0) {
-            Text(name)
-                .velixType(VelixType.label.sized(15, lineHeight: 19))
-                .lineLimit(1)
-                .foregroundStyle(Color.velix.accentInk)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color.velix.accent, in: RoundedRectangle(cornerRadius: CGFloat.velix.radius.chip))
-                .overlay { RoundedRectangle(cornerRadius: CGFloat.velix.radius.chip).strokeBorder(Color.velix.casing, lineWidth: 1.5) }
-            Tail(toRight: side == .right).fill(Color.velix.casing).frame(width: 10, height: Self.lift)
-        }
-        .accessibilityHidden(true)   // the maneuver banner says the street
+        let shape = Bubble(lift: Self.lift, radius: CGFloat.velix.radius.chip, toRight: side == .right)
+        Text(name)
+            .velixType(VelixType.label.sized(15, lineHeight: 19))
+            .lineLimit(1)
+            .foregroundStyle(Color.velix.accentInk)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .padding(.bottom, Self.lift)
+            .background {
+                shape.fill(Color.velix.accent)
+                    .overlay { shape.stroke(Color.velix.casing, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round)) }
+            }
+            .padding(Self.inset)
+            .accessibilityHidden(true)   // the maneuver banner says the street
     }
 
-    /// A thin wedge from under the pill's corner down to the point: its tip is the image's bottom corner (the
-    /// symbol's anchor), so the tag reads as standing beside the street rather than on it.
-    private struct Tail: Shape {
+    /// Room for the outline's outer half: the tip stays inside the image, a hair from its bottom corner (the anchor).
+    static let inset: CGFloat = 1
+
+    /// The pill and its pointer as one outline (8 Dec: a separate dark wedge read as broken). The pointer leaves the
+    /// pill's bottom edge just inside the rounded corner and ends at the image's bottom corner, on the turn's side.
+    struct Bubble: Shape {
+        let lift: CGFloat
+        let radius: CGFloat
         let toRight: Bool
-        func path(in r: CGRect) -> Path {
+        /// The pointer's base on the pill's bottom edge.
+        static let base: CGFloat = 12
+
+        func path(in rect: CGRect) -> Path {
+            let w = rect.width, h = rect.height - lift, r = min(radius, h / 2)
             var p = Path()
-            let tip = CGPoint(x: toRight ? r.maxX : r.minX, y: r.maxY)
-            p.move(to: CGPoint(x: toRight ? r.maxX - r.width : r.minX + r.width, y: r.minY))
-            p.addLine(to: CGPoint(x: toRight ? r.maxX - 2 : r.minX + 2, y: r.minY))
-            p.addLine(to: tip)
+            p.move(to: CGPoint(x: r, y: 0))
+            p.addLine(to: CGPoint(x: w - r, y: 0))
+            p.addArc(tangent1End: CGPoint(x: w, y: 0), tangent2End: CGPoint(x: w, y: r), radius: r)
+            p.addLine(to: CGPoint(x: w, y: h - r))
+            p.addArc(tangent1End: CGPoint(x: w, y: h), tangent2End: CGPoint(x: w - r, y: h), radius: r)
+            p.addLine(to: CGPoint(x: w, y: h + lift))               // the tip, under the pill's right edge
+            p.addLine(to: CGPoint(x: w - r - Self.base, y: h))
+            p.addLine(to: CGPoint(x: r, y: h))
+            p.addArc(tangent1End: CGPoint(x: 0, y: h), tangent2End: CGPoint(x: 0, y: h - r), radius: r)
+            p.addLine(to: CGPoint(x: 0, y: r))
+            p.addArc(tangent1End: CGPoint(x: 0, y: 0), tangent2End: CGPoint(x: r, y: 0), radius: r)
             p.closeSubpath()
-            return p
+            let mirrored = toRight ? p : p.applying(CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -w, y: 0))
+            return mirrored.offsetBy(dx: rect.minX, dy: rect.minY)
         }
     }
 }
