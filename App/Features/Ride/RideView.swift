@@ -65,7 +65,7 @@ struct RideView: View {
                 case .setHome: app.state.home = place
                 case .setWork: app.state.work = place
                 case .destination: app.show(place)
-                case .area: break
+                case .area, .origin: break
                 }
             }
         }

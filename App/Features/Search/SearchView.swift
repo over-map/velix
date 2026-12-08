@@ -3,6 +3,8 @@ import SwiftUI
 /// Why Search opened: a destination, or picking Home / Work (S1c "Set Home").
 enum SearchPurpose: String, Identifiable {
     case destination, setHome, setWork
+    /// S3 "From": where the route starts.
+    case origin
     /// Routes tab (S7e): a place to look at routes around.
     case area
     var id: String { rawValue }
@@ -36,7 +38,7 @@ struct SearchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SearchField(text: $query, onCancel: { onDone(nil) })
+            SearchField(text: $query, prompt: purpose == .origin ? "Start from" : "Where to?", onCancel: { onDone(nil) })
                 .padding(.horizontal, CGFloat.velix.m).padding(.top, CGFloat.velix.xs).padding(.bottom, CGFloat.velix.s)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) { content }
@@ -75,9 +77,15 @@ struct SearchView: View {
 
     /// Home and Work first, then RECENT (up to 5).
     @ViewBuilder private func saved(recentSubtitle: String?) -> some View {
-        if purpose == .destination {
-            if let home = app.state.home { row(home, title: "Home", subtitle: home.name, icon: .tile(.house), divider: false) }
-            if let work = app.state.work { row(work, title: "Work", subtitle: work.name, icon: .tile(.briefcase), divider: app.state.home != nil) }
+        if purpose == .origin {
+            let here = Place.yourLocation
+            row(here, title: here.name, subtitle: "", icon: .tile(.locate), divider: false)
+        }
+        if purpose == .destination || purpose == .origin {
+            if let home = app.state.home { row(home, title: "Home", subtitle: home.name, icon: .tile(.house), divider: purpose == .origin) }
+            if let work = app.state.work {
+                row(work, title: "Work", subtitle: work.name, icon: .tile(.briefcase), divider: app.state.home != nil || purpose == .origin)
+            }
         }
         let recents = Array(app.state.recents.prefix(AppState.recentsShown))
         if !recents.isEmpty {
@@ -162,7 +170,8 @@ struct SearchView: View {
     }
 
     private func distance(to place: Place) -> String? {
-        app.location.coordinate.map { Format.km(Geo.distance($0, place.location)) }
+        guard place.id != Place.yourLocation.id else { return nil }
+        return app.location.coordinate.map { Format.km(Geo.distance($0, place.location)) }
     }
 
     // MARK: Photon, debounced

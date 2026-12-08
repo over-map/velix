@@ -11,12 +11,14 @@ final class RouteOptionsModel {
         /// Cargo / kids (strict): no way meets every rule (S3f).
         case blocked(rule: Rule, rideType: RideType, closest: RouteOption?)
         case noRoute
-        /// No location fix to start from (S1f: pick a start in a later version).
+        /// No location fix and no start picked (S1f): the From row picks one.
         case needsLocation
         case failed(String)
     }
 
     private(set) var destination: Place
+    /// S3 "From": where the route starts (nil: the phone's position, with its heading).
+    let origin: Place?
     private(set) var state: State = .computing
     /// Ride this route (P7 S7d): the cycle route, joined at its nearer end; one card, no Fastest, no transit.
     let follow: CycleRoute?
@@ -37,8 +39,9 @@ final class RouteOptionsModel {
         return true
     }
 
-    init(destination: Place, state: State = .computing, transit: [TransitPlan] = []) {
+    init(destination: Place, origin: Place? = nil, state: State = .computing, transit: [TransitPlan] = []) {
         self.destination = destination
+        self.origin = origin
         self.state = state
         self.transit = transit
         follow = nil
@@ -47,6 +50,7 @@ final class RouteOptionsModel {
     /// S7d from S7c's Ride this route.
     init(follow route: CycleRoute, state: State = .computing, approachMeters: Double = 0, leg: RouteRide.Leg? = nil) {
         follow = route
+        origin = nil
         let end = leg?.line.last ?? route.line.last ?? LatLon(lat: 0, lon: 0)
         destination = Place(id: "route-\(route.id)", name: route.name, subtitle: "", kind: .poi, lat: end.lat, lon: end.lon)
         self.state = state
@@ -55,13 +59,15 @@ final class RouteOptionsModel {
     }
 
     func plan(app: AppModel) async {
-        guard let origin = app.location.coordinate else { state = .needsLocation; return }
+        // A picked start has no heading: the rider isn't there yet.
+        guard let origin = self.origin?.location ?? app.location.coordinate else { state = .needsLocation; return }
+        let heading = self.origin == nil ? app.location.travelHeading : nil
         state = .computing
         fastestSelected = false
         if let follow { return await planFollow(follow, app: app, from: origin) }
         do {
             let planner = try await app.engine.planner(covering: [origin, destination.location])
-            switch try await planner.plan(from: origin, to: destination.location, heading: app.location.travelHeading, rules: app.rules) {
+            switch try await planner.plan(from: origin, to: destination.location, heading: heading, rules: app.rules) {
             case let .options(o):
                 #if DEBUG
                 NSLog("[plan] %@: Best %@ %d min, Fastest %d min, %d ms (%@)", destination.name, Format.km(o.best.meters),
@@ -75,7 +81,7 @@ final class RouteOptionsModel {
         } catch EngineHost.Failure.noPack {
             state = .failed("Routes start when the \(app.pack.regionName) download is done.")
         } catch EngineHost.Failure.acrossRegions {
-            state = .failed(Self.acrossRegions(app: app, to: destination.location))
+            state = .failed(Self.acrossRegions(app: app, from: origin, to: destination.location))
         } catch {
             state = .failed("Velix couldn’t plan this route.")
         }
@@ -99,7 +105,7 @@ final class RouteOptionsModel {
         } catch EngineHost.Failure.noPack {
             state = .failed("Routes start when the \(app.pack.regionName) download is done.")
         } catch EngineHost.Failure.acrossRegions {
-            state = .failed(Self.acrossRegions(app: app, to: destination.location))
+            state = .failed(Self.acrossRegions(app: app, from: origin, to: destination.location))
         } catch {
             state = .failed("Velix couldn’t plan this route.")
         }
@@ -107,9 +113,10 @@ final class RouteOptionsModel {
 
     static let followName = "To the route and along it"
 
-    /// No one region covers the trip: the destination's region still to download, or a trip across two regions.
-    static func acrossRegions(app: AppModel, to p: LatLon) -> String {
-        if let r = app.pack.offer(at: p) { return "Download \(r.name) to plan routes there." }
+    /// No one region covers the trip: the destination's (or a picked start's) region still to download, or a trip
+    /// across two regions.
+    static func acrossRegions(app: AppModel, from origin: LatLon, to p: LatLon) -> String {
+        if let r = app.pack.offer(at: p) ?? app.pack.offer(at: origin) { return "Download \(r.name) to plan routes there." }
         return "Routes between two regions come in a later version. Velix plans them up to 10 km past a region’s border."
     }
 

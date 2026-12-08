@@ -62,6 +62,8 @@ struct SearchBar: View {
 /// Focused search field (S2): ink ring, clear button, Cancel.
 struct SearchField: View {
     @Binding var text: String
+    /// "Start from" when picking where a route starts (S3 "From").
+    var prompt = "Where to?"
     var onCancel: () -> Void = {}
     @FocusState private var focused: Bool
 
@@ -69,7 +71,7 @@ struct SearchField: View {
         HStack(spacing: CGFloat.velix.s) {
             HStack(spacing: 10) {
                 VelixIconView(.search, size: 20).foregroundStyle(Color.velix.ink)
-                TextField("Where to?", text: $text)
+                TextField(prompt, text: $text)
                     .velixType(.body)
                     .foregroundStyle(Color.velix.ink)
                     .tint(Color.velix.ink)

@@ -20,6 +20,8 @@ struct RouteOptionsView: View {
     @State private var sheetHeight: CGFloat = 480
     /// The sheet folded to the destination and Start (tap or drag the grabber): more map for the route.
     @State private var collapsed = false
+    /// S3 "From": Search open to pick where the route starts.
+    @State private var pickingStart = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -124,9 +126,36 @@ struct RouteOptionsView: View {
                     Text(app.state.rideType.name + (app.litStreetsOnly ? " · lit streets only" : "")).velixType(.label)
                 }
                 .foregroundStyle(Color.velix.ink2)
+                if model.follow == nil { fromRow }
             }
             Spacer()
             SheetCloseButton(action: onClose)
+        }
+    }
+
+    /// S3 "From" (Filippo, 8 Dec: plan from somewhere else): the phone's position unless a start is picked; the
+    /// commute never touches it (2 taps). Opens Search; picking rebuilds the plan (RootView's id).
+    private var fromRow: some View {
+        let name = model.origin?.name ?? Place.yourLocation.name
+        return Button { pickingStart = true } label: {
+            HStack(spacing: 6) {
+                VelixIconView(model.origin == nil ? .locate : .mapPin, size: 18)
+                (Text("From: ") + Text(name).bold()).velixType(.label).lineLimit(1)
+                VelixIconView(.chevronRight, size: 14)
+            }
+            .foregroundStyle(Color.velix.ink2)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle().inset(by: -6))   // 44 pt to touch (P8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Start from \(name)")
+        .accessibilityHint("Pick where the route starts")
+        .fullScreenCover(isPresented: $pickingStart) {
+            SearchView(app: app, purpose: .origin) { place in
+                pickingStart = false
+                guard let place else { return }
+                app.origin = place.id == Place.yourLocation.id ? nil : place
+            }
         }
     }
 
@@ -184,7 +213,7 @@ struct RouteOptionsView: View {
                     text: "Velix couldn’t find a way by bike. Try a nearby street or landmark.")
         case .needsLocation:
             message(icon: .locateOff, title: "Can’t find your location",
-                    text: "Routes start from where you are. Turn on Location in Settings.")
+                    text: "Turn on Location in Settings, or pick where you start.")
         case let .failed(text):
             message(icon: .routeOff, title: "No routes yet", text: text)
         }
