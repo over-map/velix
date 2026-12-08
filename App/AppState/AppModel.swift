@@ -57,11 +57,14 @@ final class AppModel {
     }
 
     /// Search first (Filippo, 2 Nov): a searched place framed on the map before its route options (Find route).
-    var preview: Place?
+    var preview: Place? { didSet { endPlanIfClosed() } }
     /// S3: the destination whose route options are open.
-    var destination: Place? { didSet { if destination?.id != oldValue?.id { origin = nil } } }
-    /// S3 "From": a start picked for this plan only (nil: the phone's position). Gone with the route options.
+    var destination: Place? { didSet { endPlanIfClosed() } }
+    /// Where this plan starts (nil: the phone's position), picked in Search above "Where to?" or on S3's From row.
+    /// It lasts one plan: gone once the preview and the route options are both closed.
     var origin: Place?
+
+    private func endPlanIfClosed() { if preview == nil, destination == nil { origin = nil } }
     /// The ride in progress (Start).
     var ride: RideSession? {
         // One GPS at a time (M10): the ride's own provider while riding; the app's location follows its fixes.

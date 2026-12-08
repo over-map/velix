@@ -77,8 +77,15 @@ struct MapTests {
         #expect(RouteOptionsModel(destination: AppSamples.politecnico, origin: app.origin).origin == duomo)
         app.destination = nil                                   // route options closed
         #expect(app.origin == nil)
+        // Picked in Search above "Where to?" (8 Dec): it lasts through the preview and the route options.
         app.origin = duomo
-        app.choose(AppSamples.villaReale)                       // another destination: from here again
+        app.show(AppSamples.villaReale)
+        #expect(app.origin == duomo)
+        app.choose(AppSamples.villaReale)                       // Find route
+        #expect(app.origin == duomo)
+        app.destination = nil                                   // back to the preview: still this plan
+        #expect(app.origin == duomo)
+        app.preview = nil                                       // both closed: from here again
         #expect(app.origin == nil)
         // Within 150 m of the picked start the planned route is ridden as is; farther, the start comes first.
         let soave = LatLon(lat: 45.447767, lon: 9.1963936)
