@@ -81,6 +81,13 @@ enum ComponentCatalog {
         },
         e("ManeuverBanner", "arrival", width: 405) { ManeuverBanner(maneuver: .arrive, distance: "80 m", street: "Politecnico, on the right") },
         e("ManeuverBanner", "rerouting", width: 405) { RerouteBanner() },
+        // Beside the line (8 Dec): a right turn's tag reaches left of its point, a left turn's right.
+        e("StreetTag", "sides", width: nil) {
+            HStack(alignment: .bottom, spacing: 24) {
+                StreetTag(name: "Via Giovanni Bellezza", side: .right)
+                StreetTag(name: "Via Altaguardia", side: .left)
+            }
+        },
         // P6 S5a: the strip on top of the banner; the three stages.
         e("ManeuverBanner", "stageStrip", width: 405) {
             ManeuverBanner(maneuver: .left, distance: "60 m", street: "Viale Tunisia", then: (.right, "Via Lecco"),

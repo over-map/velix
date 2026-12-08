@@ -17488,7 +17488,16 @@
      ],
      "-day"
     ],
-    "icon-anchor": "bottom",
+    "icon-anchor": [
+     "match",
+     [
+      "get",
+      "side"
+     ],
+     "left",
+     "bottom-left",
+     "bottom-right"
+    ],
     "icon-allow-overlap": true,
     "icon-ignore-placement": true,
     "symbol-sort-key": 0
