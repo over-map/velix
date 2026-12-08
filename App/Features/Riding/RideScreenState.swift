@@ -12,6 +12,9 @@ struct RideTurn: Equatable, Sendable {
     var then: Then?
     var secondsLeft: Double
     var metersLeft: Double
+    /// Where the maneuver is, in metres from the route's start (the current step's end, ``StepSync``): fixed for the
+    /// whole step, unlike `meters`, which follows each fix.
+    var along: Double?
 
     init(maneuver: Maneuver, meters: Double, street: String, then: Then? = nil, secondsLeft: Double, metersLeft: Double) {
         self.maneuver = maneuver; self.meters = meters; self.street = street; self.then = then
@@ -168,16 +171,26 @@ struct RideScreenState: Equatable {
     /// Under this distance the turn is reached: the rider is already on its street, so no tag.
     static let streetReached = 10.0
 
+    /// How far from the guessed turn its shape vertex may be.
+    static let turnSnap = 20.0
+
     /// The next turn's street on the route, ``streetPast`` beyond the turn; none on an unnamed way ("Turn right."),
     /// for going straight on, a merge or a name change (the street being ridden, not a turn: Filippo, 23 Nov), once
-    /// the turn is reached, or when the route ends first. The turn's place is rounded to 10 m so the tag doesn't
-    /// re-upload with every fix.
+    /// the turn is reached, or when the route ends first. The turn's place is its step's end (else its shape vertex),
+    /// so the tag holds still as the distance to it wobbles from fix to fix (Filippo, 8 Dec: it flickered, twice a second
+    /// as two updates per fix disagreed by a few metres).
     static func street(_ turn: RideTurn, position: Double, track: RouteTrack) -> MapRouteModel.Street? {
         guard turn.street != turn.maneuver.spoken, !turn.street.isEmpty, turn.meters >= streetReached,
               ![.arrive, .straight, .merge].contains(turn.maneuver) else { return nil }
-        let at = ((position + turn.meters) / 10).rounded() * 10 + streetPast
+        let guess = position + turn.meters
+        let at = (turn.along ?? track.vertex(near: guess, within: turnSnap) ?? (guess / 10).rounded() * 10) + streetPast
         guard at < track.length else { return nil }
-        return .init(at: track.point(at: at), name: turn.street)
+        return .init(at: track.point(at: at), name: turn.street, side: side(of: turn.maneuver))
+    }
+
+    /// The side a turn goes to (a roundabout's exit isn't known: right, as traffic goes round it in most of Europe).
+    static func side(of maneuver: Maneuver) -> MapRouteModel.Street.Side {
+        [.left, .slightLeft, .sharpLeft, .uTurn].contains(maneuver) ? .left : .right
     }
 
     /// The near stretches: from 200 m marks, 400 m long, a new one every 200 m (MapLibre's 256-step gradient ramp
