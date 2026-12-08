@@ -303,7 +303,11 @@ final class RideSession {
 
     /// What the S4 screen shows now.
     func screen(chevron: Bool, now: Date = Date()) -> RideScreenState {
-        RideScreenState(.init(turn: RideTurn(navigationState), option: option, track: track, next: nextHazard, gps: gps,
+        var turn = RideTurn(navigationState)
+        if let n = navigationState?.remainingSteps?.count, stepEnds.indices.contains(stepEnds.count - n) {
+            turn?.along = stepEnds[stepEnds.count - n]
+        }
+        return RideScreenState(.init(turn: turn, option: option, track: track, next: nextHazard, gps: gps,
                               rerouting: isRerouting, cannotFindRoute: policy.cannotFindRoute, arriving: isArriving,
                               destination: destination, avoided: avoided, rider: here.map { track.rider($0) },
                               heading: course, chevron: chevron, now: now))

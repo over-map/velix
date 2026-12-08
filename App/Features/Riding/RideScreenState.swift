@@ -12,6 +12,9 @@ struct RideTurn: Equatable, Sendable {
     var then: Then?
     var secondsLeft: Double
     var metersLeft: Double
+    /// Where the maneuver is, in metres from the route's start (the current step's end, ``StepSync``): fixed for the
+    /// whole step, unlike `meters`, which follows each fix.
+    var along: Double?
 
     init(maneuver: Maneuver, meters: Double, street: String, then: Then? = nil, secondsLeft: Double, metersLeft: Double) {
         self.maneuver = maneuver; self.meters = meters; self.street = street; self.then = then
@@ -173,13 +176,14 @@ struct RideScreenState: Equatable {
 
     /// The next turn's street on the route, ``streetPast`` beyond the turn; none on an unnamed way ("Turn right."),
     /// for going straight on, a merge or a name change (the street being ridden, not a turn: Filippo, 23 Nov), once
-    /// the turn is reached, or when the route ends first. The turn's place is its shape vertex, so the tag holds still
-    /// as the distance to it wobbles from fix to fix (rounding to 10 m flipped it between two places: Filippo, 8 Dec).
+    /// the turn is reached, or when the route ends first. The turn's place is its step's end (else its shape vertex),
+    /// so the tag holds still as the distance to it wobbles from fix to fix (Filippo, 8 Dec: it flickered, twice a second
+    /// as two updates per fix disagreed by a few metres).
     static func street(_ turn: RideTurn, position: Double, track: RouteTrack) -> MapRouteModel.Street? {
         guard turn.street != turn.maneuver.spoken, !turn.street.isEmpty, turn.meters >= streetReached,
               ![.arrive, .straight, .merge].contains(turn.maneuver) else { return nil }
         let guess = position + turn.meters
-        let at = (track.vertex(near: guess, within: turnSnap) ?? (guess / 10).rounded() * 10) + streetPast
+        let at = (turn.along ?? track.vertex(near: guess, within: turnSnap) ?? (guess / 10).rounded() * 10) + streetPast
         guard at < track.length else { return nil }
         return .init(at: track.point(at: at), name: turn.street, side: side(of: turn.maneuver))
     }
