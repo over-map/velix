@@ -152,6 +152,14 @@ struct RouteTrackTests {
             places.insert("\(s.at.lat),\(s.at.lon)")
         }
         #expect(places.count == 1)
+        // With its step's end known, the tag sits there whatever the distance says (two updates per fix disagreed).
+        var stepped = RideTurn(maneuver: .left, meters: 480, street: "Via Pacini", secondsLeft: 300, metersLeft: 1500)
+        stepped.along = turnAt
+        let a = try #require(RideScreenState.street(stepped, position: t.position, track: t))
+        stepped.meters = 520
+        let b = try #require(RideScreenState.street(stepped, position: t.position + 3, track: t))
+        #expect(a.at == b.at)
+        #expect(abs(Geo.distance(a.at, t.point(at: turnAt + RideScreenState.streetPast))) < 0.01)
     }
 
     @Test func theStreetTagStandsOnTheTurnsSide() {
