@@ -17,7 +17,7 @@ This is for a new Claude Code session that knows nothing about the work so far. 
 
 ## 2. What to do next, in order
 
-### 2.1 Phone signing: renew before Tue 8 Dec, 22:14 (Italy)
+### 2.1 Phone signing: renew before Fri 11 Dec, 10:32 (Italy)
 The free Personal Team profile expires then and the app stops opening on the iPhone. Rebuilding doesn't renew it; the steps are in the `velix-phone` skill, "Rules".
 
 ### 2.2 Small fixes found in the M11 phone checks (3 Dec)
@@ -100,7 +100,7 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 |---|---|
 | Lombardy, Munich, Paris, Zurich 2026.11 → 2026.12 from the signed index | ✅ time zone in each manifest (after the §2.2 stalls) |
 | Lisbon bike + train at 08:05 Lisbon time | ✅ Rossio 08:11 on the CP Sintra line, as Transitous (Rome would show 09:11) |
-| Greek (Athens) and Cyrillic (Sofia) labels, light and dark | ✅ apart from the Greek caps accent (§2.2) |
+| Greek (Athens) and Cyrillic (Sofia) labels, light and dark | ✅ (Greek caps accent fixed by #89, checked on the phone 8 Dec) |
 
 | Ride | Distance | fps median / worst minute | Memory peak | CPU median | Crash |
 |---|---|---|---|---|---|
