@@ -23,6 +23,7 @@ final class ComponentSnapshotTests: XCTestCase {
     func testWhyThisRoute() { check("WhyThisRoute") }
     func testHazardMarker() { check("HazardMarker") }
     func testAvoidedTag() { check("AvoidedTag") }
+    func testStreetTag() { check("StreetTag") }
     func testPrimaryButton() { check("PrimaryButton") }
     func testTabBar() { check("TabBar") }
     func testTransitSuggestionRow() { check("TransitSuggestionRow") }

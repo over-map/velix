@@ -367,7 +367,7 @@ struct VelixMap: UIViewRepresentable {
                 }
             }
             MapImages.avoidedTexts = Dictionary(uniqueKeysWithValues: (s.route?.avoided ?? []).map { ($0.id, $0.reason) })
-            if let street = s.route?.street { MapImages.streetTexts[street.id] = street.name }
+            if let street = s.route?.street { MapImages.streetTexts[street.id] = (street.name, street.side) }
             let r = s.route
             setShape("velix-route", r?.routeGeoJSON(), in: style)
             setTravelled(r, in: map)

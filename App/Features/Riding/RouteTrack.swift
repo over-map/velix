@@ -49,6 +49,17 @@ struct RouteTrack: Equatable, Sendable {
 
     var remaining: Double { max(0, length - position) }
 
+    /// The shape vertex nearest a distance along the route, if one is within `within` metres. A maneuver sits on a
+    /// vertex, so this finds it again however much the distance to it wobbles from fix to fix.
+    func vertex(near d: Double, within: Double) -> Double? {
+        guard !along.isEmpty else { return nil }
+        var lo = 0, hi = along.count - 1
+        while lo < hi { let mid = (lo + hi) / 2; if along[mid] < d { lo = mid + 1 } else { hi = mid } }
+        let nearest = [lo - 1, lo].filter { along.indices.contains($0) }.map { along[$0] }
+            .min { abs($0 - d) < abs($1 - d) }
+        return nearest.flatMap { abs($0 - d) <= within ? $0 : nil }
+    }
+
     /// Where to draw the rider: on the line while near it (Ferrostar's snapping threshold), else the fix itself.
     func rider(_ fix: LatLon) -> LatLon { offset <= Self.snapWithin ? point(at: position) : fix }
     static let snapWithin = 30.0

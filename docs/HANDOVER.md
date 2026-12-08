@@ -33,7 +33,7 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 ### 2.4 Backlog round (Filippo, 8 Dec): one PR each, in this order
 1. ~~**Detour cap for every ride type.**~~ Done 8 Dec: City, E-bike, Road 20 %, Gravel 35 %, MTB 50 % over Fastest.
 2. ~~**Pack updates in a background download**~~ Done 8 Dec: a background `URLSession` plus a `BGProcessingTask`; downloads go on with the phone locked (checked on iFil).
-3. **Next-turn street tag beside the line:** further from the route line, to its left or right rather than centred, clear of the map controls. Visual: Filippo sees it on the phone first.
+3. ~~**Next-turn street tag beside the line:**~~ Done 8 Dec. further from the route line, to its left or right rather than centred, clear of the map controls. Visual: Filippo sees it on the phone first.
 4. **Start from another place** (asked 19 and 29 Oct, the most requested): a "From" row on route options. New copy needs his OK; the approach to a far start is ridden first.
 5. **Riding in landscape:** the riding screens rotate; the rest stays portrait (no landscape design, bottom sheets up to 520 pt).
 6. **Housekeeping:** outside-region check against `coverage.geojson` if it's a polygon; delete local branches (archive the unmerged ones as tags first).
