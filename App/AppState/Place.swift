@@ -36,6 +36,9 @@ struct Place: Codable, Hashable, Sendable, Identifiable {
 
     var location: LatLon { LatLon(lat: lat, lon: lon) }
 
+    /// Search's first row when picking a start (S3 "From"): back to the phone's position.
+    static let yourLocation = Place(id: "your-location", name: "Your location", subtitle: "", kind: .poi, lat: 0, lon: 0)
+
     /// Same place for recents dedupe: same id, or the same name within 50 m.
     func isSame(as other: Place) -> Bool {
         id == other.id || (name == other.name && Geo.distance(location, other.location) < 50)

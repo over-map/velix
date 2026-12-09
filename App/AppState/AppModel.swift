@@ -57,9 +57,14 @@ final class AppModel {
     }
 
     /// Search first (Filippo, 2 Nov): a searched place framed on the map before its route options (Find route).
-    var preview: Place?
+    var preview: Place? { didSet { endPlanIfClosed() } }
     /// S3: the destination whose route options are open.
-    var destination: Place?
+    var destination: Place? { didSet { endPlanIfClosed() } }
+    /// Where this plan starts (nil: the phone's position), picked in Search above "Where to?" or on S3's From row.
+    /// It lasts one plan: gone once the preview and the route options are both closed.
+    var origin: Place?
+
+    private func endPlanIfClosed() { if preview == nil, destination == nil { origin = nil } }
     /// The ride in progress (Start).
     var ride: RideSession? {
         // One GPS at a time (M10): the ride's own provider while riding; the app's location follows its fixes.
@@ -139,6 +144,41 @@ final class AppModel {
         var p = place
         p.subtitle = place.subtitle.isEmpty ? area : "\(place.subtitle) · \(area)"
         preview = p
+    }
+
+    /// A picked start farther than this from the rider: the ride goes there first (``startFromAfar``).
+    nonisolated static let approachThreshold = 150.0
+
+    /// Start a route planned from a picked start (S3 "From"). Near it, or with no fix, the route is ridden as planned;
+    /// farther, Velix rides to the start first, then along the planned route (``startFromAfar``).
+    func start(_ option: RouteOption, choice: RideChoice = .best, avoided: [AvoidedRoad] = [], to place: Place, from origin: Place?) {
+        guard let origin, let here = location.coordinate, Self.needsApproach(from: here, to: origin.location) else {
+            return start(option, choice: choice, avoided: avoided, to: place)
+        }
+        Task { await startFromAfar(option, choice: choice, avoided: avoided, to: place, here: here) }
+    }
+
+    nonisolated static func needsApproach(from here: LatLon, to start: LatLon) -> Bool {
+        Geo.distance(here, start) > approachThreshold
+    }
+
+    /// The vias that keep a ride on the planned route: its start, then a point every 300 m along it (as Ride this
+    /// route keeps to a cycle route; Valhalla takes up to ``RouteRide/maxVias``).
+    nonisolated static func approachVias(_ option: RouteOption) -> [LatLon] {
+        RouteRide.vias(option.analysis.shape, every: 300)
+    }
+
+    /// To the picked start, then along the planned route, as one route through vias (``RouteRide``): reroutes go back
+    /// through the vias still ahead. If that can't be planned, the planned route is ridden as is.
+    private func startFromAfar(_ option: RouteOption, choice: RideChoice, avoided: [AvoidedRoad], to place: Place,
+                               here: LatLon) async {
+        let vias = Self.approachVias(option)
+        guard !vias.isEmpty,
+              let planner = try? await engine.planner(covering: [here, place.location]),
+              let whole = try? await planner.follow(from: here, through: vias, to: place.location,
+                                                    heading: location.travelHeading, rules: rules)
+        else { return start(option, choice: choice, avoided: avoided, to: place) }
+        start(whole, choice: choice, avoided: avoided, to: place, follow: vias)
     }
 
     /// Tap 2: ride the chosen route.

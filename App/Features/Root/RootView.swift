@@ -96,12 +96,12 @@ struct RootView: View {
                     .transition(.velixRise(reduceMotion: reduceMotion))
             }
             if let place = app.destination {
-                RouteOptionsView(app: app, model: RouteOptionsModel(destination: place),
+                RouteOptionsView(app: app, model: RouteOptionsModel(destination: place, origin: app.origin),
                                  onClose: { app.destination = nil },
-                                 onStart: { app.start($0, choice: $1, avoided: $2, to: place) },
+                                 onStart: { app.start($0, choice: $1, avoided: $2, to: place, from: app.origin) },
                                  onStartTransit: { app.startTransit($0, to: place) },
                                  onEditRules: { app.destination = nil; app.preview = nil; tab = .you })
-                    .id(place.id + app.state.rideType.rawValue)
+                    .id(place.id + app.state.rideType.rawValue + (app.origin?.id ?? ""))
                     .transition(.velixRise(reduceMotion: reduceMotion))
             }
         }

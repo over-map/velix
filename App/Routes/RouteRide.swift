@@ -26,11 +26,11 @@ enum RouteRide {
     }
 
     /// The join point, then points along the line, evenly spaced; the far end is the destination, not a via.
-    static func vias(_ line: [LatLon]) -> [LatLon] {
+    static func vias(_ line: [LatLon], every: Double = viaSpacing) -> [LatLon] {
         guard let first = line.first, line.count > 1 else { return [] }
         let along = RouteAnalyzer.cumulative(line)
         let length = along.last ?? 0
-        let spacing = max(viaSpacing, length / Double(maxVias))
+        let spacing = max(every, length / Double(maxVias))
         var out = [first]
         var d = spacing
         while d < length - spacing / 2 {

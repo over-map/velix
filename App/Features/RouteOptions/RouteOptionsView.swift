@@ -20,25 +20,14 @@ struct RouteOptionsView: View {
     @State private var sheetHeight: CGFloat = 480
     /// The sheet folded to the destination and Start (tap or drag the grabber): more map for the route.
     @State private var collapsed = false
+    /// The top bar's Search: where the route starts, or a new destination.
+    @State private var picking: SearchPurpose?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .top) {
             map.ignoresSafeArea()
-            HStack {
-                // Back leaves the transit card for the bike routes first (Filippo, 9 Nov 2026); ✕ always ends planning.
-                Button { if !model.back() { onClose() } } label: {
-                    VelixIconView(.chevronLeft, size: 22).foregroundStyle(Color.velix.ink)
-                        .frame(width: 44, height: 44)
-                        .background(Color.velix.surface, in: Circle())
-                        .velixElevation(VelixElevations.e1, in: Circle())
-                }
-                .buttonStyle(VelixPressStyle())
-                .accessibilityLabel("Back")
-                .accessibilityHint(model.transitSelected ? "Shows the bike routes" : "")
-                Spacer()
-            }
-            .padding(.horizontal, CGFloat.velix.m)
+            topBar.padding(.horizontal, CGFloat.velix.m)
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 // The map fits the route above the sheet, whatever its height (open, folded, the transit card).
@@ -64,7 +53,7 @@ struct RouteOptionsView: View {
             VelixMap(style: MapStyleKind(app.mapStyle), mode: MapMode(scheme, mapAppearance),
                      bikeLanes: app.bikeLanes, transitLines: app.transitLines, route: model.mapRoute,
                      camera: MapCamera(center: model.destination.location, zoom: 14),
-                     insets: UIEdgeInsets(top: 100, left: 0, bottom: sheetHeight, right: 0),
+                     insets: UIEdgeInsets(top: model.follow == nil ? Self.barBottom : 100, left: 0, bottom: sheetHeight, right: 0),
                      fit: model.fitPoints.isEmpty ? nil : model.fitPoints)
         } else {
             Color.velix.surface2
@@ -130,6 +119,70 @@ struct RouteOptionsView: View {
         }
     }
 
+    // MARK: Top bar
+
+    /// Where the bar ends, from the top of the screen: the map fits the routes below it.
+    static let barBottom: CGFloat = 190
+
+    /// Back, then where the route starts and where it goes (Filippo, 8 Dec, as in Google Maps: change the start once the
+    /// routes are shown, and they plan again). Ride this route has a fixed start: Back alone.
+    private var topBar: some View {
+        HStack(alignment: .top, spacing: CGFloat.velix.xs) {
+            // Back leaves the transit card for the bike routes first (Filippo, 9 Nov 2026); ✕ always ends planning.
+            Button { if !model.back() { onClose() } } label: {
+                VelixIconView(.chevronLeft, size: 22).foregroundStyle(Color.velix.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Color.velix.surface, in: Circle())
+                    .velixElevation(VelixElevations.e1, in: Circle())
+            }
+            .buttonStyle(VelixPressStyle())
+            .accessibilityLabel("Back")
+            .accessibilityHint(model.transitSelected ? "Shows the bike routes" : "")
+            if model.follow == nil {
+                VStack(spacing: 0) {
+                    let start = model.origin?.name ?? Place.yourLocation.name
+                    endRow(model.origin == nil ? .locate : .mapPin, start, label: "Start from \(start)",
+                           hint: "Double-tap to pick where the route starts.") { picking = .origin }
+                    Rectangle().fill(Color.velix.line).frame(height: 1).padding(.leading, 44)
+                    endRow(.flag, model.destination.name, label: "To \(model.destination.name)",
+                           hint: "Double-tap to change where you go.") { picking = .destination }
+                }
+                .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: CGFloat.velix.radius.card))
+                .velixElevation(VelixElevations.e1)
+            } else {
+                Spacer()
+            }
+        }
+        .fullScreenCover(item: $picking) { purpose in
+            SearchView(app: app, purpose: purpose) { place in
+                picking = nil
+                guard let place else { return }
+                if purpose == .origin {
+                    app.origin = place.id == Place.yourLocation.id ? nil : place   // RootView's id plans again
+                } else {
+                    app.choose(place)                                              // the start stays
+                }
+            }
+        }
+    }
+
+    private func endRow(_ icon: VelixIcon, _ text: String, label: String, hint: String,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: CGFloat.velix.s) {
+                VelixIconView(icon, size: 20).foregroundStyle(Color.velix.ink).frame(width: 20)
+                Text(text).velixType(.body).foregroundStyle(Color.velix.ink).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, CGFloat.velix.s)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint)
+    }
+
     @ViewBuilder private var content: some View {
         switch model.state {
         case .computing:
@@ -184,7 +237,7 @@ struct RouteOptionsView: View {
                     text: "Velix couldn’t find a way by bike. Try a nearby street or landmark.")
         case .needsLocation:
             message(icon: .locateOff, title: "Can’t find your location",
-                    text: "Routes start from where you are. Turn on Location in Settings.")
+                    text: "Turn on Location in Settings, or pick where you start.")
         case let .failed(text):
             message(icon: .routeOff, title: "No routes yet", text: text)
         }

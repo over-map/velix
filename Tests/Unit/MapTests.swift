@@ -67,6 +67,36 @@ struct MapTests {
                                  "label-city-dot-minor", "label-town", "label-village", "label-water-lake", "label-water-sea"])
     }
 
+    /// S3 "From" (Filippo, 8 Dec): a picked start is for that plan only; a far one is ridden to first.
+    @MainActor @Test func aPickedStartLastsOnePlan() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "velix-origin-\(UUID().uuidString)")
+        let app = AppModel(store: AppStore(url: dir.appending(path: "state.json")), history: RideHistory(inMemory: true))
+        let duomo = Place(id: "d", name: "Piazza del Duomo", subtitle: "", kind: .poi, lat: 45.4641, lon: 9.1919)
+        app.destination = AppSamples.politecnico
+        app.origin = duomo
+        #expect(RouteOptionsModel(destination: AppSamples.politecnico, origin: app.origin).origin == duomo)
+        app.destination = nil                                   // route options closed
+        #expect(app.origin == nil)
+        // Picked in Search above "Where to?" (8 Dec): it lasts through the preview and the route options.
+        app.origin = duomo
+        app.show(AppSamples.villaReale)
+        #expect(app.origin == duomo)
+        app.choose(AppSamples.villaReale)                       // Find route
+        #expect(app.origin == duomo)
+        app.destination = nil                                   // back to the preview: still this plan
+        #expect(app.origin == duomo)
+        app.preview = nil                                       // both closed: from here again
+        #expect(app.origin == nil)
+        // Within 150 m of the picked start the planned route is ridden as is; farther, the start comes first.
+        let soave = LatLon(lat: 45.447767, lon: 9.1963936)
+        #expect(AppModel.needsApproach(from: soave, to: duomo.location))
+        #expect(!AppModel.needsApproach(from: LatLon(lat: 45.4645, lon: 9.1925), to: duomo.location))
+        // The ride keeps to the planned route through vias from its start.
+        let best = AppSamples.options().best
+        let vias = AppModel.approachVias(best)
+        #expect(vias.first == best.analysis.shape.first && vias.count > 1)
+    }
+
     /// Filippo, 7 Nov: one style for the session, kept across ride types; a new launch starts on the type's own.
     @MainActor @Test func satelliteStaysAcrossRideTypesForTheSession() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "velix-style-\(UUID().uuidString)")

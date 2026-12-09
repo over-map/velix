@@ -125,6 +125,8 @@ final class ScreenSnapshotTests: XCTestCase {
         check(SearchView(app: app(home: false, work: false, recents: false), purpose: .destination, onDone: { _ in }), named: "S2c-firstUse")
         check(SearchView(app: app(), purpose: .destination, query: "Via Brerra", results: [], onDone: { _ in }), named: "S2d-noMatch")
         check(SearchView(app: app(), purpose: .destination, query: "Navig", offline: true, onDone: { _ in }), named: "S2e-offline")
+        // S3 "From" (8 Dec): Your location first, then Home, Work and recents.
+        check(SearchView(app: app(), purpose: .origin, onDone: { _ in }), named: "S2i-from")
     }
 
     // MARK: Search first: the picked place, then Find route (Filippo, 2 Nov)
@@ -146,10 +148,10 @@ final class ScreenSnapshotTests: XCTestCase {
     func testS3RouteOptions() {
         func s3(_ state: RouteOptionsModel.State, rideType: RideType = .city, why: Bool = false, lit: Bool = false,
                 pack: PackService.State = .ready(.sideloaded), place: Place = AppSamples.politecnico,
-                transit: [TransitPlan] = [], transitSelected: Bool = false) -> some View {
+                transit: [TransitPlan] = [], transitSelected: Bool = false, origin: Place? = nil) -> some View {
             let a = app(pack: pack, rideType: rideType)
             a.litStreetsOnly = lit
-            let m = RouteOptionsModel(destination: place, state: state, transit: transit)
+            let m = RouteOptionsModel(destination: place, origin: origin, state: state, transit: transit)
             m.whyExpanded = why
             m.transitSelected = transitSelected
             return RouteOptionsView(app: a, model: m, onClose: {}, onStart: { _, _, _ in }, onEditRules: {}, plansOnAppear: false)
@@ -165,6 +167,10 @@ final class ScreenSnapshotTests: XCTestCase {
         check(s3(.options(AppSamples.monzaOptions()), place: AppSamples.villaReale, transit: AppSamples.monzaTransit(), transitSelected: true),
               named: "S3e-transitCard")
         check(s3(.computing), named: "S3g-computing")
+        // S3 "From" (8 Dec): a start picked instead of the phone's position; and no fix, nothing picked (S1f).
+        check(s3(.options(AppSamples.options()),
+                 origin: Place(id: "d", name: "Piazza del Duomo", subtitle: "", kind: .poi, lat: 45.4641, lon: 9.1919)), named: "S3j-from")
+        check(s3(.needsLocation), named: "S3k-noLocation")
         check(s3(.options(AppSamples.options(lit: true)), lit: true), named: "S3h-lit")
         check(s3(.options(AppSamples.options(rideType: .cargo)), rideType: .cargo), named: "S3i-cargo")
         let mb = Int64(1_000_000)
