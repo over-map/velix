@@ -9,6 +9,8 @@ struct MapCamera: Equatable {
     var bearing: Double = 0
     /// Where the centre sits, as a share of the map's height from the top (riding: the rider low on screen, P5).
     var anchor: Double = 0.5
+    /// The same across the map's width (riding in landscape: the rider in the middle of the map right of the cards).
+    var anchorX: Double = 0.5
     /// Bumped to fly back to a camera equal to the last one set: after the rider pans, the set camera hasn't changed,
     /// so Recenter on the same position would otherwise do nothing.
     var revision = 0
@@ -174,7 +176,7 @@ struct VelixMap: UIViewRepresentable {
                 return
             }
             guard let c = state?.camera else { return }
-            map.contentInset = Self.insets(state?.insets ?? .zero, anchor: c.anchor, height: map.bounds.height)
+            map.contentInset = Self.insets(state?.insets ?? .zero, anchor: c.anchor, anchorX: c.anchorX, size: map.bounds.size)
             placeAttribution(on: map)
             let center = CLLocationCoordinate2D(latitude: c.center.lat, longitude: c.center.lon)
             let cam = MLNMapCamera(lookingAtCenter: center, altitude: Self.altitude(for: c, from: map), pitch: c.pitch, heading: c.bearing)
@@ -229,12 +231,18 @@ struct VelixMap: UIViewRepresentable {
             return MapCamera(center: LatLon(lat: lat, lon: (x0 + x1) / 2 * 360 - 180), zoom: min(18, max(0, log2(1 / span))))
         }
 
-        /// Content insets that put the centre at `anchor` of the height (the rest of the insets kept).
-        static func insets(_ base: UIEdgeInsets, anchor: Double, height: CGFloat) -> UIEdgeInsets {
-            guard anchor != 0.5, height > 0 else { return base }
+        /// Content insets that put the centre at `anchor` of the height and `anchorX` of the width (the rest of the
+        /// insets kept).
+        static func insets(_ base: UIEdgeInsets, anchor: Double, anchorX: Double = 0.5, size: CGSize) -> UIEdgeInsets {
             var i = base
-            let shift = CGFloat(2 * anchor - 1) * height
-            if shift > 0 { i.top += shift } else { i.bottom -= shift }
+            if anchor != 0.5, size.height > 0 {
+                let shift = CGFloat(2 * anchor - 1) * size.height
+                if shift > 0 { i.top += shift } else { i.bottom -= shift }
+            }
+            if anchorX != 0.5, size.width > 0 {
+                let shift = CGFloat(2 * anchorX - 1) * size.width
+                if shift > 0 { i.left += shift } else { i.right -= shift }
+            }
             return i
         }
 

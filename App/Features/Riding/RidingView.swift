@@ -29,6 +29,8 @@ struct RidingView: View {
                      onRecenter: { change { camera.recenter(); returns += 1 } },
                      onPan: { if !camera.isPanned { held = target(state) }; camera.userPanned(at: Date()) },
                      onEnd: { if let transit { transit.end() } else { session.end() } })
+            .onAppear { AppDelegate.allowLandscape(true) }
+            .onDisappear { AppDelegate.allowLandscape(false) }
             .onChange(of: session.here) { motion = .track }
             .onChange(of: camera.view) { _, v in session.noteView("\(v)") }
             #if DEBUG
@@ -100,6 +102,8 @@ struct RidingScreen: View {
     @Environment(\.mapAppearance) private var mapAppearance
     @Environment(\.liveMap) private var liveMap
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Compact height: the phone on its side (landscape, backlog item 7).
+    @Environment(\.verticalSizeClass) private var verticalSize
     @State private var confirmEnd = false
     /// Measured: how much the on-train sheet and the ETA bar cover (the fit and the map's ⓘ follow them).
     @State private var trainCard: CGFloat?
@@ -109,6 +113,13 @@ struct RidingScreen: View {
     /// riding screen's own, not the device's: snapshot tests render at a fixed size).
     @State private var bannerBottom: CGFloat?
     @State private var screenBottom: CGFloat?
+    /// Landscape, measured: the screen's width, and the right edge of the cards' column (the map left free starts there).
+    @State private var screenWidth: CGFloat?
+    @State private var columnRight: CGFloat?
+
+    private var landscape: Bool { verticalSize == .compact }
+    /// Landscape: the banner and the ETA bar in one column on the left, the map to its right.
+    static let column: CGFloat = 340
 
     /// The overview fits the rest of the trip between the banner and the ETA bar (design/p4/maps.js rOver: 250 / 120,
     /// plus 20 so the ends clear them; VelixMap adds 40 all round).
@@ -119,6 +130,13 @@ struct RidingScreen: View {
     /// 30 Oct): 2D and North up at its centre, 3D a tenth of its height above its bottom edge. Until both are
     /// measured, the camera's own anchor.
     private var placed: MapCamera? {
+        if landscape {
+            // The map right of the column, full height: 2D in its middle, 3D low as in portrait.
+            guard var t = target, camera.isFollowing, let left = columnRight, let w = screenWidth, w > left else { return target }
+            t.anchor = t.pitch > 0 ? 0.9 : 0.5
+            t.anchorX = (left + w) / 2 / w
+            return t
+        }
         guard var t = target, camera.isFollowing, let top = bannerBottom, let etaTop = etaTop, let h = screenBottom else { return target }
         let bottom = h - etaTop
         let area = max(1, h - bottom - top)
@@ -128,22 +146,47 @@ struct RidingScreen: View {
 
     /// The trip between the strip and the sheet, the sheet as tall as it is now (P6 S5d's 430 until measured).
     private var trainInsets: UIEdgeInsets {
+        if landscape { return sideInsets }
         var i = Self.trainInsets
         if let trainCard { i.bottom = trainCard }
         return i
+    }
+
+    /// Landscape: what the column (and the controls on the right) cover, for the overview and the train's fits.
+    private var sideInsets: UIEdgeInsets {
+        UIEdgeInsets(top: 0, left: columnRight ?? Self.column + 69, bottom: 0, right: 60)
     }
 
     /// The weak-GPS halo around the rider (P5 S4h).
     static let haloSize: CGFloat = 116
 
     var body: some View {
-        if let train = state.onTrain { onTrain(train) } else { riding }
+        // One map under every layout, so turning the phone or boarding the train keeps it (no reload, no jump).
+        ZStack {
+            map
+                // The whole width, safe areas included (measured inside `ignoresSafeArea`).
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { screenBottom = $0 }
+            if state.onTrain == nil { rider.ignoresSafeArea().allowsHitTesting(false) }
+            if let train = state.onTrain {
+                if landscape { onTrainSide(train) } else { onTrain(train) }
+            } else if landscape {
+                ridingSide
+            } else {
+                riding
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.velixRidingCap)
+        .confirmationDialog("End this ride?", isPresented: $confirmEnd, titleVisibility: .visible) {
+            Button("End ride", role: .destructive, action: onEnd)
+            Button("Keep riding", role: .cancel) {}
+        }
     }
 
     /// P6 S5d: the strip on top, the countdown sheet at the bottom, the whole trip on the map.
     private func onTrain(_ card: OnTrainCard) -> some View {
         ZStack {
-            map.ignoresSafeArea()
             VStack(spacing: 0) {
                 if let stage = state.stage {
                     stage.padding(12)
@@ -161,27 +204,24 @@ struct RidingScreen: View {
             }
             .ignoresSafeArea(edges: .bottom)
         }
-        .dynamicTypeSize(...DynamicTypeSize.velixRidingCap)
-        .confirmationDialog("End this ride?", isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button("End ride", role: .destructive, action: onEnd)
-            Button("Keep riding", role: .cancel) {}
+    }
+
+    /// The controls on the right edge (P5), and Recenter under them after a pan.
+    private var controls: some View {
+        VStack(spacing: 12) {
+            MapControlStack(voice: voice.control, view: camera.view, overview: camera.isOverview,
+                            onVoice: onVoice, onView: onView, onOverview: onOverview)
+            if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
         }
     }
 
     private var riding: some View {
         ZStack {
-            map.ignoresSafeArea()
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { screenBottom = $0 }
-            rider.ignoresSafeArea().allowsHitTesting(false)
             VStack(spacing: 0) {
                 top.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
                 HStack(alignment: .top) {
                     Spacer()
-                    VStack(spacing: 12) {
-                        MapControlStack(voice: voice.control, view: camera.view, overview: camera.isOverview,
-                                        onVoice: onVoice, onView: onView, onOverview: onOverview)
-                        if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
-                    }
+                    controls
                 }
                 .padding(.top, 18)
                 Spacer(minLength: 0)
@@ -196,10 +236,58 @@ struct RidingScreen: View {
             }
             .ignoresSafeArea(edges: .bottom)
         }
-        .dynamicTypeSize(...DynamicTypeSize.velixRidingCap)
-        .confirmationDialog("End this ride?", isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button("End ride", role: .destructive, action: onEnd)
-            Button("Keep riding", role: .cancel) {}
+    }
+
+    // MARK: Landscape
+
+    /// The phone on its side: banner and ETA bar in a column on the left, the card beside the banner, the controls on
+    /// the right edge, the rider in the middle of the map the column leaves free.
+    private var ridingSide: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 10) {
+                top
+                Spacer(minLength: 0)
+                EtaBar(state: state.eta) { confirmEnd = true }
+            }
+            .frame(width: Self.column)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { columnRight = $0 }
+            // The hazard card or notice beside the banner, on the map: banner, card and ETA bar don't fit one column
+            // in 393 pt. The rider stays below it (2D at mid-height, 3D low).
+            bottomCard.frame(maxWidth: Self.column, alignment: .topLeading)
+            Spacer(minLength: 0)
+            controls
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    /// P6 S5d on its side: the strip and the countdown sheet in the column, the whole trip to their right. When both
+    /// don't fit the height, the column scrolls.
+    private func onTrainSide(_ card: OnTrainCard) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ViewThatFits(in: .vertical) {
+                trainColumn(card, fill: true)
+                ScrollView { trainColumn(card, fill: false) }.scrollIndicators(.hidden)
+            }
+            .frame(width: Self.column)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { columnRight = $0 }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func trainColumn(_ card: OnTrainCard, fill: Bool) -> some View {
+        VStack(spacing: 10) {
+            if let stage = state.stage {
+                stage.padding(12)
+                    .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 20))
+                    .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 20))
+            }
+            if fill { Spacer(minLength: 0) }
+            card.environment(\.rideEnd, RideEndAction { confirmEnd = true })
         }
     }
 
@@ -212,9 +300,9 @@ struct RidingScreen: View {
             let trip = camera.isOverview || intro
             VelixMap(style: mapStyle, mode: MapMode(scheme, mapAppearance), bikeLanes: bikeLanes, transitLines: transitLines,
                      route: state.map, camera: target,
-                     insets: train ? trainInsets : trip ? Self.overviewInsets : .zero,
+                     insets: train ? trainInsets : trip ? (landscape ? sideInsets : Self.overviewInsets) : .zero,
                      fit: (trip || train) && state.ahead.count > 1 ? state.ahead : nil, motion: motion,
-                     riding: true, coveredBottom: train ? nil : etaBar, onUserPan: onPan)
+                     riding: true, coveredBottom: train || landscape ? nil : etaBar, onUserPan: onPan)
         } else {
             Color.velix.surface2
         }
@@ -238,7 +326,7 @@ struct RidingScreen: View {
                         // 3D: lying on the ground, tilted with the map's pitch (30 Oct).
                         .rotation3DEffect(.degrees(target.pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.4)
                 }
-                .position(x: g.size.width / 2, y: g.size.height * target.anchor)
+                .position(x: g.size.width * target.anchorX, y: g.size.height * target.anchor)
             }
         }
     }
