@@ -23,9 +23,10 @@ struct MapControlStack: View {
             cell(.route, a11y: "Route overview", on: overview, toggle: true, action: onOverview)
         }
         .frame(width: 60)
+        // The riding panels' shape (9 Dec: one radius for the chip, the pill and these).
         .background(Color.velix.surface)
-        .clipShape(Capsule())
-        .velixElevation(VelixElevations.e1, in: Capsule())
+        .clipShape(RidingChrome.shape)
+        .velixElevation(VelixElevations.e1, in: RidingChrome.shape)
     }
 
     private var divider: some View { Rectangle().fill(Color.velix.line).frame(height: 1) }

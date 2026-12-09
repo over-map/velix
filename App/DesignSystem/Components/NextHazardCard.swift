@@ -9,6 +9,16 @@ struct NextHazardCard: View {
     var distance: String?
     var approaching = false
     var compact = false
+    @Environment(\.ridingChrome) private var riding
+
+    /// The riding screen's panels set the full card's shape (9 Dec); the grid card keeps its own.
+    private var radius: CGFloat { compact ? 14 : riding ? RidingChrome.radius : 20 }
+    private var tileRadius: CGFloat { compact ? 10 : riding ? RidingChrome.innerRadius : 14 }
+    private var insets: EdgeInsets {
+        compact ? EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
+            : riding ? EdgeInsets(top: RidingChrome.padding, leading: RidingChrome.padding, bottom: RidingChrome.padding, trailing: RidingChrome.padding)
+            : EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 16)
+    }
 
     var body: some View {
         HStack(spacing: compact ? 10 : 12) {
@@ -16,7 +26,7 @@ struct NextHazardCard: View {
                 .foregroundStyle(approaching ? Color.velix.hazard : Color.velix.hazardInk)
                 .frame(width: compact ? 40 : 60, height: compact ? 40 : 60)
                 .background(approaching ? Color.velix.hazardInk : Color.velix.hazard,
-                            in: RoundedRectangle(cornerRadius: compact ? 10 : 14))
+                            in: RoundedRectangle(cornerRadius: tileRadius, style: riding ? .continuous : .circular))
             VStack(alignment: .leading, spacing: compact ? 0 : 2) {
                 Text(compact ? type.title : type.shortTitle)
                     .velixType(compact ? VelixType.headline.sized(15, lineHeight: 18) : VelixType.ridingStreet.sized(20, lineHeight: 23))
@@ -30,13 +40,16 @@ struct NextHazardCard: View {
                 Text(distance).velixType(.ridingNumber).foregroundStyle(approaching ? Color.velix.hazardInk : Color.velix.ink)
             }
         }
-        .padding(compact ? EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8) : EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 16))
-        .background(approaching ? Color.velix.hazard : Color.velix.surface, in: RoundedRectangle(cornerRadius: compact ? 14 : 20))
+        .padding(insets)
+        .background(approaching ? Color.velix.hazard : Color.velix.surface, in: RoundedRectangle(cornerRadius: radius, style: riding ? .continuous : .circular))
         // Approaching (P5 S4e): a 4 pt hazard-ink ring outside the card, and e2.
         .overlay {
-            if approaching { RoundedRectangle(cornerRadius: (compact ? 14 : 20) + 4).strokeBorder(Color.velix.hazardInk, lineWidth: 4).padding(-4) }
+            if approaching {
+                RoundedRectangle(cornerRadius: radius + 4, style: riding ? .continuous : .circular)
+                    .strokeBorder(Color.velix.hazardInk, lineWidth: 4).padding(-4)
+            }
         }
-        .velixElevation(approaching ? VelixElevations.e2 : VelixElevations.e1, in: RoundedRectangle(cornerRadius: compact ? 14 : 20))
+        .velixElevation(approaching ? VelixElevations.e2 : VelixElevations.e1, in: RoundedRectangle(cornerRadius: radius, style: riding ? .continuous : .circular))
         .accessibilityElement(children: .combine)
         // P8 S4: "Tram rails in 160 metres. Cross straight, at a right angle." Approaching is an alert.
         .accessibilityLabel(spoken)

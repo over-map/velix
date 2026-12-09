@@ -70,13 +70,21 @@ final class ScreenSnapshotTests: XCTestCase {
         ]
     }
 
-    private func check(_ view: some View, named name: String, type: DynamicTypeSize = .large, file: StaticString = #filePath,
-                       testName: String = #function, line: UInt = #line) {
+    /// iPhone 16 on its side (riding only): no status bar, the sensor housing and the home indicator at the sides.
+    static let landscapeSize = CGSize(width: 852, height: 393)
+
+    private func check(_ view: some View, named name: String, type: DynamicTypeSize = .large, landscape: Bool = false,
+                       file: StaticString = #filePath, testName: String = #function, line: UInt = #line) {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let vc = UIHostingController(rootView: view.environment(\.liveMap, false).dynamicTypeSize(type))
             vc.overrideUserInterfaceStyle = style
-            assertSnapshot(of: vc, as: .image(on: .init(safeArea: UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0), size: size,
-                                                       traits: .init(userInterfaceStyle: style)),
+            let traits = landscape
+                ? UITraitCollection(traitsFrom: [.init(userInterfaceStyle: style), .init(verticalSizeClass: .compact),
+                                                 .init(horizontalSizeClass: .compact)])
+                : .init(userInterfaceStyle: style)
+            let safeArea = landscape ? UIEdgeInsets(top: 0, left: 59, bottom: 21, right: 59) : UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
+            assertSnapshot(of: vc, as: .image(on: .init(safeArea: safeArea, size: landscape ? Self.landscapeSize : size,
+                                                       traits: traits),
                                               precision: 0.99, perceptualPrecision: 0.98),
                            named: "\(name)-\(style == .dark ? "dark" : "light")", file: file, testName: testName, line: line)
         }
@@ -180,14 +188,15 @@ final class ScreenSnapshotTests: XCTestCase {
     // MARK: S4 Riding
 
     func testS4Riding() {
-        func s4(_ name: String, at position: Double = 420, camera: RideCamera = RideCamera(),
+        func s4(_ name: String, at position: Double = 420, camera: RideCamera = RideCamera(), landscape: Bool = false,
                 _ edit: (inout RideScreenState.Ride) -> Void = { _ in }) {
             var r = AppSamples.ride(at: position)
             edit(&r)
             r.chevron = camera.drawsRider
             let state = RideScreenState(r)
             let target = state.rider.map { camera.follow(at: $0, course: state.course) }
-            check(RidingScreen(state: state, camera: camera, voice: .all, target: target), named: name, testName: "testS4Riding")
+            check(RidingScreen(state: state, camera: camera, voice: .all, target: target), named: name, landscape: landscape,
+                  testName: "testS4Riding")
         }
         var threeD = RideCamera(); threeD.cycleView()
         var north = threeD; north.cycleView()
@@ -211,19 +220,30 @@ final class ScreenSnapshotTests: XCTestCase {
         }
         s4("S4i-arriving", at: 1740) { $0.arriving = true }
         s4("S4j-panned", camera: panned)
+
+        // On its side (backlog item 7): the cards in a column on the left.
+        s4("S4L-2d", landscape: true)
+        s4("S4L-3d", camera: threeD, landscape: true)
+        s4("S4L-overview", camera: overview, landscape: true)
+        s4("S4L-weakGPS", at: 1100, landscape: true) {
+            $0.gps = .weak
+            $0.turn = RideTurn(maneuver: .slightRight, meters: 120, street: "Piazza Ascoli", then: .init(maneuver: .slightRight, street: "Via Pascoli"),
+                               secondsLeft: 12 * 60, metersLeft: 2900)
+        }
     }
 
     // MARK: S5 Riding with transit (P6 copy; P6's illustrative 08:16 train)
 
     func testS5RidingWithTransit() {
-        func s5(_ name: String, at position: Double = 420, _ edit: (inout RideScreenState) -> Void) {
+        func s5(_ name: String, at position: Double = 420, landscape: Bool = false, _ edit: (inout RideScreenState) -> Void) {
             var r = AppSamples.ride(at: position)
             r.chevron = true
             var state = RideScreenState(r)
             edit(&state)
             let camera = RideCamera()
             let target = state.rider.map { camera.follow(at: $0, course: state.course) }
-            check(RidingScreen(state: state, camera: camera, voice: .all, target: target), named: name, testName: "testS5RidingWithTransit")
+            check(RidingScreen(state: state, camera: camera, voice: .all, target: target), named: name, landscape: landscape,
+                  testName: "testS5RidingWithTransit")
         }
         s5("S5a-timeToSpare") {
             $0.stage = StageStrip(current: 1)
@@ -245,6 +265,18 @@ final class ScreenSnapshotTests: XCTestCase {
             $0.onTrain = OnTrainCard.sample
         }
         s5("S5e-rideOn", at: 1200) { $0.stage = StageStrip(current: 3) }
+
+        // On its side (backlog item 7).
+        s5("S5L-late", landscape: true) {
+            $0.stage = StageStrip(current: 1)
+            $0.notice = .init(kind: .late, title: "Running late",
+                              message: "Switched to the fastest route to catch the 08:16. It adds 120 m of cobbles.")
+            $0.eta = .transit(arrival: "08:14", at: "Centrale", train: "08:16 ·", spare: "2 min to spare", tight: true)
+        }
+        s5("S5L-onTrain", landscape: true) {
+            $0.stage = StageStrip(current: 2)
+            $0.onTrain = OnTrainCard.sample
+        }
     }
 
     // MARK: S7 Routes

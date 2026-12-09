@@ -51,4 +51,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard identifier == BackgroundPackDownloader.identifier else { return completionHandler() }
         BackgroundPackDownloader.shared.handleEvents(completionHandler)
     }
+
+    /// Riding turns with the phone (backlog item 7, Filippo 8 Dec); every other screen is built for portrait only.
+    @MainActor static private(set) var orientations: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.orientations
+    }
+
+    /// Lets the screen turn to landscape (the riding screen is up) or brings it back to portrait.
+    @MainActor static func allowLandscape(_ on: Bool) {
+        let mask: UIInterfaceOrientationMask = on ? .allButUpsideDown : .portrait
+        guard mask != orientations else { return }
+        orientations = mask
+        // The riding screen keeps its panels clear of the notch, on whichever side it is (RidingScreen.notchLeading).
+        if on { UIDevice.current.beginGeneratingDeviceOrientationNotifications() }
+        else { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows {
+                var vc = window.rootViewController
+                while let v = vc { v.setNeedsUpdateOfSupportedInterfaceOrientations(); vc = v.presentedViewController }
+            }
+            if !on { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+        }
+    }
 }

@@ -81,6 +81,12 @@ enum ComponentCatalog {
         },
         e("ManeuverBanner", "arrival", width: 405) { ManeuverBanner(maneuver: .arrive, distance: "80 m", street: "Politecnico, on the right") },
         e("ManeuverBanner", "rerouting", width: 405) { RerouteBanner() },
+        // Layout A "corner chips" (9 Dec): the riding chip, the following turn only when close.
+        e("ManeuverBanner", "chip", width: nil) { ManeuverBanner(maneuver: .right, distance: "200 m", street: "Via Ampère", compact: true) },
+        e("ManeuverBanner", "chipThen", width: nil) {
+            ManeuverBanner(maneuver: .left, distance: "60 m", street: "Viale Tunisia", then: (.right, "Via Lecco"), compact: true)
+        },
+        e("ManeuverBanner", "chipRerouting", width: nil) { RerouteBanner(compact: true) },
         // Beside the line (8 Dec): a right turn's tag reaches left of its point, a left turn's right.
         e("StreetTag", "sides", width: nil) {
             HStack(alignment: .bottom, spacing: 24) {
@@ -148,6 +154,11 @@ enum ComponentCatalog {
         },
         e("EtaBar", "transitTight", width: 425) {
             EtaBar(state: .transit(arrival: "08:14", at: "Centrale", train: "08:16 · platform planned ·", spare: "2 min to spare", tight: true))
+        },
+        e("EtaBar", "pill", width: nil) { EtaBar(state: .normal(arrival: "08:42", minutes: "11", km: "2.6"), compact: true) },
+        e("EtaBar", "pillRerouting", width: nil) { EtaBar(state: .rerouting(cannotFind: false), compact: true) },
+        e("EtaBar", "pillTransit", width: nil) {
+            EtaBar(state: .transit(arrival: "08:14", at: "Centrale", train: "08:16 ·", spare: "2 min to spare", tight: true), compact: true)
         },
         e("OnTrainCard", "onTheTrain", width: 393) { OnTrainCard.sample },
         e("OnTrainCard", "lateNotice", width: 373) {

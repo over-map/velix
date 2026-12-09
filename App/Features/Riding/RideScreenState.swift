@@ -4,7 +4,12 @@ import Foundation
 
 /// The turn ahead and what is left of the trip, from Ferrostar's navigation state (fixtures in snapshot tests).
 struct RideTurn: Equatable, Sendable {
-    struct Then: Equatable, Sendable { var maneuver: Maneuver; var street: String }
+    struct Then: Equatable, Sendable {
+        var maneuver: Maneuver
+        var street: String
+        /// From this maneuver to that one (the next step's length); nil when unknown.
+        var gap: Double?
+    }
     var maneuver: Maneuver
     /// To the maneuver.
     var meters: Double
@@ -15,6 +20,11 @@ struct RideTurn: Equatable, Sendable {
     /// Where the maneuver is, in metres from the route's start (the current step's end, ``StepSync``): fixed for the
     /// whole step, unlike `meters`, which follows each fix.
     var along: Double?
+
+    /// The riding chip names the following turn only when it comes this soon after (Filippo, 9 Dec: map first).
+    static let thenWithin: Double = 150
+    /// The following turn when it comes within `thenWithin`, for the riding chip.
+    var thenSoon: Then? { then.flatMap { ($0.gap ?? .infinity) <= Self.thenWithin ? $0 : nil } }
 
     init(maneuver: Maneuver, meters: Double, street: String, then: Then? = nil, secondsLeft: Double, metersLeft: Double) {
         self.maneuver = maneuver; self.meters = meters; self.street = street; self.then = then
@@ -31,7 +41,8 @@ struct RideTurn: Equatable, Sendable {
         metersLeft = p.distanceRemaining
         // The step after the current one carries the following maneuver (P5 "Then").
         if let steps = nav.remainingSteps, steps.count > 1, let n = steps[1].visualInstructions.first?.primaryContent {
-            then = Then(maneuver: Maneuver(type: n.maneuverType, modifier: n.maneuverModifier), street: Self.street(n.text) ?? "")
+            then = Then(maneuver: Maneuver(type: n.maneuverType, modifier: n.maneuverModifier), street: Self.street(n.text) ?? "",
+                        gap: steps[1].distance)
         }
     }
 

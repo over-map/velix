@@ -540,3 +540,18 @@ struct PassedTubeTests {
         #expect(MapRouteModel(best: shape, hazards: [cobbles], clipBefore: 320, types: all).tubes.isEmpty)
     }
 }
+
+struct RidingChipTests {
+    private func turn(gap: Double?) -> RideTurn {
+        RideTurn(maneuver: .left, meters: 80, street: "Via Lodi", then: .init(maneuver: .right, street: "Via Piacenza", gap: gap),
+                 secondsLeft: 600, metersLeft: 3000)
+    }
+
+    @Test func theChipNamesTheFollowingTurnOnlyWhenItIsClose() {
+        #expect(turn(gap: 60).thenSoon?.street == "Via Piacenza")
+        #expect(turn(gap: 150).thenSoon != nil)
+        #expect(turn(gap: 151).thenSoon == nil)
+        #expect(turn(gap: nil).thenSoon == nil)
+        #expect(RideTurn(maneuver: .left, meters: 80, street: "Via Lodi", secondsLeft: 600, metersLeft: 3000).thenSoon == nil)
+    }
+}

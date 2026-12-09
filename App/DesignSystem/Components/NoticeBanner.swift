@@ -11,6 +11,12 @@ struct NoticeBanner: View {
     var onDismiss: (() -> Void)?
     /// An underlined action under the message (S1f "Open Settings").
     var link: (title: String, action: () -> Void)?
+    @Environment(\.ridingChrome) private var riding
+
+    /// On the riding screen, the riding panels' shape and padding (9 Dec).
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: riding ? RidingChrome.radius : CGFloat.velix.radius.card, style: riding ? .continuous : .circular)
+    }
 
     var body: some View {
         Group {
@@ -50,11 +56,11 @@ struct NoticeBanner: View {
                     .accessibilityLabel("Close")
             }
         }
-        .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 12))
+        .padding(riding ? EdgeInsets(top: RidingChrome.padding, leading: RidingChrome.padding, bottom: RidingChrome.padding, trailing: RidingChrome.padding)
+                        : EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 12))
         .foregroundStyle(tone == .warning ? Color.velix.warningInk : Color.velix.ink)
-        .background(tone == .warning ? Color.velix.warningSurface : Color.velix.surface,
-                    in: RoundedRectangle(cornerRadius: CGFloat.velix.radius.card))
-        .velixElevation(tone == .info ? VelixElevations.e1 : VelixElevations.e0)
+        .background(tone == .warning ? Color.velix.warningSurface : Color.velix.surface, in: shape)
+        .velixElevation(tone == .info ? VelixElevations.e1 : VelixElevations.e0, in: shape)
     }
 }
 

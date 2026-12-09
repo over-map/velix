@@ -417,8 +417,10 @@ struct TransitNotice: View {
     let kind: Kind
     let title: String
     let message: String
+    @Environment(\.ridingChrome) private var riding
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: riding ? RidingChrome.radius : 20, style: riding ? .continuous : .circular)
         HStack(alignment: .top, spacing: 12) {
             VelixIconView(kind == .late ? .timer : .trainFront, size: 28)
             VStack(alignment: .leading, spacing: 3) {
@@ -428,9 +430,10 @@ struct TransitNotice: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(Color.velix.warningInk)
-        .padding(EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 16))
-        .background(Color.velix.warningSurface, in: RoundedRectangle(cornerRadius: 20))
-        .velixElevation(VelixElevations.e2, in: RoundedRectangle(cornerRadius: 20))
+        .padding(riding ? EdgeInsets(top: RidingChrome.padding, leading: RidingChrome.padding, bottom: RidingChrome.padding, trailing: RidingChrome.padding)
+                        : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 16))
+        .background(Color.velix.warningSurface, in: shape)
+        .velixElevation(VelixElevations.e2, in: shape)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
     }

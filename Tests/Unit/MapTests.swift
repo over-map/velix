@@ -4,6 +4,17 @@ import Testing
 @testable import Velix
 
 struct MapTests {
+    /// Riding in landscape: the rider sits right of the cards' column, low in 3D, via the map's content insets.
+    @MainActor @Test func anchorsShiftTheCentreAcrossAndDown() {
+        let size = CGSize(width: 852, height: 393)
+        let i = VelixMap.Coordinator.insets(.zero, anchor: 0.9, anchorX: 0.7, size: size)
+        #expect(abs(i.left - 0.4 * 852) < 0.01 && i.right == 0)
+        #expect(abs(i.top - 0.8 * 393) < 0.01 && i.bottom == 0)
+        // The centre of what's left is where the anchors say.
+        #expect(abs((i.left + (852 - i.left - i.right) / 2) / 852 - 0.7) < 0.001)
+        #expect(VelixMap.Coordinator.insets(.zero, anchor: 0.5, size: size) == .zero)
+    }
+
     let route = [LatLon(lat: 45.4746, lon: 9.2050), LatLon(lat: 45.4750, lon: 9.2100), LatLon(lat: 45.4760, lon: 9.2150)]
 
     @Test func routeModelBuildsTubesAndMarkersAlongTheRoute() throws {
