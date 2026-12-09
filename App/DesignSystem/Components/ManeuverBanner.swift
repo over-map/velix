@@ -13,9 +13,55 @@ struct ManeuverBanner: View {
     var stage: StageStrip?
     /// Metres to the maneuver, for the VoiceOver announcements at 100 m and 30 m (P8); nil in snapshots.
     var meters: Double?
+    /// The riding chip (Filippo, 9 Dec, layout A "corner chips": map first): a smaller tile and type, no road-type
+    /// pill, as wide as its content. The caller passes `then` only when that turn comes soon after.
+    var compact = false
     @State private var announced: Int?
 
     var body: some View {
+        Group { if compact { chip } else { banner } }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityAddTraits(.updatesFrequently)
+            // P8: re-announced at 100 m and at 30 m only (a new maneuver starts over).
+            .onChange(of: street + "\(maneuver)") { announced = nil }
+            .onChange(of: meters) { _, m in
+                guard let m, let band = Self.band(m), band != announced else { return }
+                announced = band
+                AccessibilityNotification.Announcement(accessibilityText).post()
+            }
+    }
+
+    private var chip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let stage { stage }
+            HStack(spacing: 12) {
+                maneuver.icon(size: 34)
+                    .foregroundStyle(Color.velix.accentInk)
+                    .frame(width: 52, height: 52)
+                    .background(Color.velix.accent, in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(distance).velixType(.ridingNumber).lineLimit(1)
+                    Text(street).velixType(.ridingLabel).lineLimit(1).truncationMode(.tail)
+                }
+                .foregroundStyle(Color.velix.ink)
+            }
+            if let then {
+                HStack(spacing: 6) {
+                    Text("Then")
+                    then.maneuver.icon(size: 18)
+                    if !then.street.isEmpty { Text(then.street).lineLimit(1) }
+                }
+                .velixType(VelixType.ridingLabel.sized(15, lineHeight: 19))
+                .foregroundStyle(Color.velix.ink2)
+            }
+        }
+        .padding(12)
+        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 20))
+        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private var banner: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let stage { stage }
             HStack(spacing: 14) {
@@ -41,17 +87,8 @@ struct ManeuverBanner: View {
             }
         }
         .padding(.horizontal, CGFloat.velix.m).padding(.vertical, 14)
-        .velixCardSurface(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
-        .accessibilityAddTraits(.updatesFrequently)
-        // P8: re-announced at 100 m and at 30 m only (a new maneuver starts over).
-        .onChange(of: street + "\(maneuver)") { announced = nil }
-        .onChange(of: meters) { _, m in
-            guard let m, let band = Self.band(m), band != announced else { return }
-            announced = band
-            AccessibilityNotification.Announcement(accessibilityText).post()
-        }
+        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 24))
+        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
     }
 
     /// The announcement band a distance falls in: 100 (30–100 m), 30 (under 30 m), or none further out.
@@ -86,7 +123,27 @@ struct ManeuverBanner: View {
 
 /// The banner while rerouting (P5 S4g): no turn, no sound, no red.
 struct RerouteBanner: View {
+    /// The riding chip (as ManeuverBanner's `compact`): the title only.
+    var compact = false
     var body: some View {
+        if compact {
+            HStack(spacing: 12) {
+                VelixIconView(.loader, size: 30)
+                    .frame(width: 52, height: 52)
+                    .background(Color.velix.surface2, in: RoundedRectangle(cornerRadius: 14))
+                Text("Rerouting").velixType(VelixType.ridingStreet.sized(24, lineHeight: 28))
+            }
+            .foregroundStyle(Color.velix.ink)
+            .padding(12)
+            .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 20))
+            .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 20))
+            .accessibilityElement(children: .combine)
+        } else {
+            full
+        }
+    }
+
+    private var full: some View {
         HStack(spacing: 14) {
             VelixIconView(.loader, size: 40)
                 .foregroundStyle(Color.velix.ink)
@@ -102,7 +159,8 @@ struct RerouteBanner: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, CGFloat.velix.m).padding(.vertical, 14)
-        .velixCardSurface(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
+        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 24))
+        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
         .accessibilityElement(children: .combine)
     }
 }

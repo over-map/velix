@@ -122,8 +122,6 @@ struct RidingScreen: View {
     private var landscape: Bool { verticalSize == .compact }
     /// Landscape: the banner and the ETA bar in one column on the left, the map to its right.
     static let column: CGFloat = 340
-    /// Landscape riding: the panel's width inside the safe area (the ETA row's numbers and End fit at 368).
-    static let panel: CGFloat = 372
     /// Landscape: what the docked controls cover of the right edge.
     private var rightCover: CGFloat { (screenWidth ?? 0) - (controlsLeft ?? (screenWidth ?? 0) - 120) }
 
@@ -214,69 +212,61 @@ struct RidingScreen: View {
     }
 
     /// The controls on the right edge (P5), and Recenter under them after a pan.
-    private func controls(docked: Bool = false) -> some View {
-        VStack(alignment: .trailing, spacing: 12) {
+    private var controls: some View {
+        VStack(spacing: 12) {
             MapControlStack(voice: voice.control, view: camera.view, overview: camera.isOverview,
-                            onVoice: onVoice, onView: onView, onOverview: onOverview, docked: docked)
-            if camera.isPanned { RecenterButton(riding: true, docked: docked, action: onRecenter) }
+                            onVoice: onVoice, onView: onView, onOverview: onOverview)
+            if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
         }
     }
 
+    /// Layout A "corner chips" (Filippo, 9 Dec: map first): the turn chip top left, the controls top right, the card
+    /// and the ETA pill bottom left.
     private var riding: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                top.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
-                HStack(alignment: .top) {
-                    Spacer()
-                    controls()
-                }
-                .padding(.top, 18)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                CappedWidth(max: Self.column) { top }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
                 Spacer(minLength: 0)
-                bottomCard.padding(.bottom, 4)
+                controls
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 108 - 34)     // the ETA bar's height above the home indicator
-            VStack {
-                Spacer()
-                EtaBar(state: state.eta) { confirmEnd = true }
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { etaTop = $0; etaBar = VelixMap.covered(fromTop: $0) }
+            Spacer(minLength: 0)
+            bottomCard
+            eta.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
+                etaTop = $0; etaBar = VelixMap.covered(fromTop: $0)
             }
-            .ignoresSafeArea(edges: .bottom)
         }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
+    private var eta: some View {
+        EtaBar(state: state.eta, onEnd: { confirmEnd = true }, compact: true)
     }
 
     // MARK: Landscape
 
-    /// The phone on its side (Filippo, 9 Dec): one panel down the left edge with the turn on top and the ETA row at
-    /// the bottom, the controls docked to the right edge, the card beside the panel, the rider in the middle of the
-    /// map between them.
+    /// The phone on its side, layout A: the turn chip top left and the ETA pill bottom left in one column, the card
+    /// beside the chip, the controls on the right; the rider in the middle of the map between the column and them.
     private var ridingSide: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                top
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                CappedWidth(max: Self.column) { top }
                 Spacer(minLength: 0)
-                Rectangle().fill(Color.velix.line).frame(height: 1).padding(.horizontal, CGFloat.velix.m)
-                EtaBar(state: state.eta) { confirmEnd = true }
-            }
-            .environment(\.velixInPanel, true)
-            .padding(.top, 4)
-            .frame(width: Self.panel)
-            // The surface runs on to the screen's left, top and bottom edges.
-            .background {
-                Self.panelShape.fill(Color.velix.surface).velixElevation(VelixElevations.e3, in: Self.panelShape)
-                    .ignoresSafeArea()
+                eta
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { columnRight = $0 }
-            // The hazard card or notice beside the panel, on the map; the rider stays below it (2D at mid-height,
-            // 3D low).
-            bottomCard.frame(maxWidth: Self.column, alignment: .topLeading).padding([.leading, .top], 10)
+            // Chip, card and pill don't fit one column in 393 pt: the card goes beside the chip, on the map.
+            bottomCard.frame(maxWidth: Self.column, alignment: .topLeading)
             Spacer(minLength: 0)
-            controls(docked: true).padding(.top, 10)
+            controls
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { controlsLeft = $0 }
         }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
     }
-
-    private static let panelShape = UnevenRoundedRectangle(bottomTrailingRadius: 26, topTrailingRadius: 26)
 
     /// P6 S5d on its side: the strip and the countdown sheet in the column, the whole trip to their right. When both
     /// don't fit the height, the column scrolls.
@@ -352,11 +342,12 @@ struct RidingScreen: View {
     @ViewBuilder private var top: some View {
         switch state.top {
         case .rerouting:
-            RerouteBanner()
-        case let .turn(turn, pill, pillDistance):
+            RerouteBanner(compact: true)
+        case let .turn(turn, _, _):
+            // The chip drops the road-type pill (the line shows the way) and names the following turn only when close.
             ManeuverBanner(maneuver: turn.maneuver, distance: RideSession.distance(turn.meters), street: turn.street,
-                           then: turn.then.map { ($0.maneuver, $0.street) }, roadType: pill, roadTypeDistance: pillDistance,
-                           stage: state.stage, meters: turn.meters)
+                           then: turn.thenSoon.map { ($0.maneuver, $0.street) }, stage: state.stage, meters: turn.meters,
+                           compact: true)
         }
     }
 
@@ -450,5 +441,16 @@ struct RiderPuck: View {
 extension VoiceMode {
     var control: MapControlStack.Voice {
         switch self { case .all: .all; case .alerts: .alerts; case .mute: .mute }
+    }
+}
+
+/// Proposes at most `max` wide and takes its content's own width (a `frame(maxWidth:)` would grow to `max`).
+struct CappedWidth: Layout {
+    let max: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: Swift.min(proposal.width ?? max, max), height: proposal.height)) ?? .zero
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }

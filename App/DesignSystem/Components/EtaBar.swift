@@ -13,13 +13,77 @@ struct EtaBar: View {
     }
     let state: State
     var onEnd: () -> Void = {}
-    @Environment(\.velixInPanel) private var inPanel
+    /// The riding pill (Filippo, 9 Dec, layout A "corner chips": map first): one line, units inline, a smaller End,
+    /// as wide as its content.
+    var compact = false
 
     var body: some View {
+        if compact { pill } else { bar }
+    }
+
+    private var pill: some View {
+        HStack(spacing: 14) {
+            Group {
+                switch state {
+                case let .normal(arrival, minutes, km):
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Text(arrival).velixType(Self.pillNumber).foregroundStyle(Color.velix.ink)
+                        Text("  ·  \(minutes) min  ·  \(km) km").velixType(.ridingLabel).foregroundStyle(Color.velix.ink2)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Arrive \(arrival), \(minutes) minutes, \(km) kilometres")
+                case let .rerouting(cannotFind):
+                    pillStatus(cannotFind ? .routeOff : .route, cannotFind ? "No new route yet" : "New route")
+                case .arriving:
+                    pillStatus(.flag, "Arriving")
+                case let .transit(arrival, at, train, spare, tight):
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(arrival).velixType(Self.pillNumber).foregroundStyle(Color.velix.ink)
+                            Text("at \(at)").velixType(.ridingLabel).foregroundStyle(Color.velix.ink).lineLimit(1)
+                        }
+                        HStack(spacing: 6) {
+                            VelixIconView(.trainFront, size: 16)
+                            Text(train)
+                            if let spare {
+                                Text(spare).bold().foregroundStyle(tight ? Color.velix.warningInk : Color.velix.success)
+                            }
+                        }
+                        .velixType(VelixType.body.sized(14, lineHeight: 17)).foregroundStyle(Color.velix.ink2).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .fixedSize()
+            Button(action: onEnd) {
+                Text("End").velixType(.button).foregroundStyle(Color.velix.dangerInk)
+                    .frame(width: 64, height: 48)
+                    .background(Color.velix.danger, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(VelixPressStyle())
+            .accessibilityLabel("End ride")
+        }
+        .padding(.leading, CGFloat.velix.m).padding(.trailing, 6).padding(.vertical, 6)
+        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 20))
+        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private static let pillNumber = VelixType.ridingNumber.sized(26, lineHeight: 28)
+
+    private func pillStatus(_ icon: VelixIcon, _ title: String) -> some View {
+        HStack(spacing: 8) {
+            VelixIconView(icon, size: 22)
+            Text(title).velixType(VelixType.ridingStreet.sized(20, lineHeight: 24)).lineLimit(1)
+        }
+        .foregroundStyle(Color.velix.ink)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var bar: some View {
         HStack(spacing: 12) {
             switch state {
             case let .normal(arrival, minutes, km):
-                HStack(spacing: inPanel ? 18 : 22) {
+                HStack(spacing: 22) {
                     number(arrival, "arrival")
                     number(minutes, "min")
                     number(km, "km")
@@ -58,10 +122,9 @@ struct EtaBar: View {
             .buttonStyle(VelixPressStyle())
             .accessibilityLabel("End ride")
         }
-        // In the landscape panel: the banner's side margins, and the panel's own bottom.
-        .padding(inPanel ? EdgeInsets(top: 14, leading: CGFloat.velix.m, bottom: 14, trailing: CGFloat.velix.m)
-                         : EdgeInsets(top: 14, leading: 22, bottom: 34, trailing: 16))
-        .velixCardSurface(VelixElevations.e3, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
+        .padding(EdgeInsets(top: 14, leading: 22, bottom: 34, trailing: 16))
+        .background(Color.velix.surface, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
+        .velixElevation(VelixElevations.e3, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
     }
 
     private func number(_ value: String, _ unit: String) -> some View {
@@ -91,6 +154,7 @@ struct EtaBar: View {
         EtaBar(state: .rerouting(cannotFind: true))
         EtaBar(state: .arriving)
         EtaBar(state: .transit(arrival: "08:12", at: "Centrale", train: "08:16 · platform planned ·", spare: "4 min to spare", tight: false))
+        EtaBar(state: .normal(arrival: "08:42", minutes: "11", km: "2.6"), compact: true)
     }
     .background(Color.velix.canvas)
 }

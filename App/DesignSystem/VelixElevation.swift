@@ -40,29 +40,3 @@ extension View {
     }
 }
 
-
-extension EnvironmentValues {
-    /// Inside a panel that draws the surface itself (landscape riding, 9 Dec): cards drop their own background and
-    /// shadow.
-    @Entry var velixInPanel = false
-}
-
-/// A card's surface and elevation, unless it sits in a panel (`velixInPanel`).
-private struct CardSurface<S: InsettableShape>: ViewModifier {
-    @Environment(\.velixInPanel) private var inPanel
-    let elevation: VelixElevation
-    let shape: S
-    func body(content: Content) -> some View {
-        if inPanel {
-            content
-        } else {
-            content.background(Color.velix.surface, in: shape).velixElevation(elevation, in: shape)
-        }
-    }
-}
-
-extension View {
-    func velixCardSurface(_ elevation: VelixElevation, in shape: some InsettableShape) -> some View {
-        modifier(CardSurface(elevation: elevation, shape: shape))
-    }
-}

@@ -118,7 +118,7 @@ enum AppSamples {
         let tracker = HazardTracker(hazards: option.analysis.hazards)
         let now = Calendar.current.date(bySettingHour: 8, minute: 24, second: 0, of: Date(timeIntervalSince1970: 1_791_000_000))!
         return .init(turn: RideTurn(maneuver: .left, meters: 160, street: "Via Nino Bixio",
-                                    then: .init(maneuver: .right, street: "P.za Adelaide"), secondsLeft: 18 * 60, metersLeft: 4400),
+                                    then: .init(maneuver: .right, street: "P.za Adelaide", gap: 90), secondsLeft: 18 * 60, metersLeft: 4400),
                      option: option, track: track, next: tracker.next(at: track.position),
                      destination: Place(id: "poli", name: "Politecnico, on the left", subtitle: "", kind: .poi,
                                         lat: politecnico.lat, lon: politecnico.lon),
