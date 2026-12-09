@@ -192,7 +192,7 @@ struct StageStrip: View, Equatable {
     let current: Int
     var metro = false
 
-    private var labels: [String] { ["Ride to station", metro ? "On the metro" : "On the train", "Ride"] }
+    private var labels: [String] { ["To station", metro ? "Metro" : "Train", "Ride"] }
 
     var body: some View {
         EqualWidths(spacing: 4) {

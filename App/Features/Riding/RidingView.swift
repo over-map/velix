@@ -109,8 +109,8 @@ struct RidingScreen: View {
     @State private var trainCard: CGFloat?
     @State private var etaBar: CGFloat?
     @State private var etaTop: CGFloat?
-    /// Measured: the controls' bottom edge (the map area left free starts there: always below the chip, and steady
-    /// while the chip grows a "Then" line), and the screen's bottom edge (the riding screen's own, not the device's:
+    /// Measured: the chip's bottom edge without a "Then" line (the map area left free starts there), and the screen's
+    /// bottom edge (the riding screen's own, not the device's:
     /// snapshot tests render at a fixed size).
     @State private var bannerBottom: CGFloat?
     @State private var screenBottom: CGFloat?
@@ -231,27 +231,29 @@ struct RidingScreen: View {
         }
     }
 
-    /// The controls on the right edge (P5), and Recenter under them after a pan.
+    /// The controls on the right edge, low (Filippo, 9 Dec: down by the thumb, as in Google Maps), and Recenter above
+    /// them after a pan, so the stack itself never moves.
     private var controls: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .trailing, spacing: 12) {
+            if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
             MapControlStack(voice: voice.control, view: camera.view, overview: camera.isOverview,
                             onVoice: onVoice, onView: onView, onOverview: onOverview)
-                // The stack alone (Recenter comes and goes beneath it): portrait's free map area starts here.
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
-            if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
         }
     }
 
-    /// Layout A "corner chips" (Filippo, 9 Dec: map first): the turn chip top left, the controls top right, the card
+    /// Layout A (Filippo, 9 Dec: map first): the turn chip across the top, the controls low on the right, the card
     /// and the ETA pill (the full width) at the bottom.
     private var riding: some View {
         VStack(alignment: .leading, spacing: RidingChrome.margin) {
-            HStack(alignment: .top, spacing: RidingChrome.margin) {
-                // As wide as the room up to the controls, whatever the street (Filippo, 9 Dec: a steady chip).
-                chip(fill: true)
-                controls
-            }
+            // The full width, whatever the street (Filippo, 9 Dec: a steady chip, as wide as Google Maps' banner).
+            chip(fill: true)
+                // The free map area starts below the chip. A "Then" line (near turns) or Rerouting changes its height
+                // for a moment: the camera keeps the plain turn's edge, so the rider doesn't jump.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
+                    if bannerBottom == nil || chipIsPlainTurn { bannerBottom = $0 }
+                }
             Spacer(minLength: 0)
+            HStack { Spacer(minLength: 0); controls }
             bottomCard
             eta(fill: true).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
                 etaTop = $0; etaBar = VelixMap.covered(fromTop: $0)
@@ -299,7 +301,8 @@ struct RidingScreen: View {
             // Chip, card and pill don't fit one column in 393 pt: the card goes beside the chip, on the map.
             bottomCard.frame(maxWidth: Self.column, alignment: .topLeading)
             Spacer(minLength: 0)
-            controls
+            // Low on the right edge, as upright.
+            VStack(spacing: 0) { Spacer(minLength: 0); controls }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { controlsLeft = $0 }
         }
         .padding(margins)
@@ -376,6 +379,12 @@ struct RidingScreen: View {
     }
 
     // MARK: Cards
+
+    /// The chip at its usual height: a turn without a "Then" line (not rerouting).
+    private var chipIsPlainTurn: Bool {
+        if case let .turn(turn, _, _) = state.top { return turn.thenSoon == nil }
+        return false
+    }
 
     @ViewBuilder private func chip(fill: Bool) -> some View {
         switch state.top {
