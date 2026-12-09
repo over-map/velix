@@ -13,23 +13,28 @@ struct EtaBar: View {
     }
     let state: State
     var onEnd: () -> Void = {}
-    /// The riding pill (Filippo, 9 Dec, layout A "corner chips": map first): one line, units inline, a smaller End,
-    /// as wide as its content.
+    /// The riding pill (Filippo, 9 Dec, layout A "corner chips": map first): one line, units inline, a smaller End.
     var compact = false
+    /// The pill spans the width it is given (portrait), End at the far end; otherwise it hugs its content.
+    var fill = false
 
     var body: some View {
         if compact { pill } else { bar }
     }
 
     private var pill: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 0) {
             Group {
                 switch state {
                 case let .normal(arrival, minutes, km):
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(arrival).velixType(Self.pillNumber).foregroundStyle(Color.velix.ink)
-                        Text("  ·  \(minutes) min  ·  \(km) km").velixType(.ridingLabel).foregroundStyle(Color.velix.ink2)
+                        dot
+                        Text("\(minutes) min")
+                        dot
+                        Text("\(km) km")
                     }
+                    .velixType(.ridingLabel).foregroundStyle(Color.velix.ink2)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Arrive \(arrival), \(minutes) minutes, \(km) kilometres")
                 case let .rerouting(cannotFind):
@@ -37,8 +42,8 @@ struct EtaBar: View {
                 case .arriving:
                     pillStatus(.flag, "Arriving")
                 case let .transit(arrival, at, train, spare, tight):
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(arrival).velixType(Self.pillNumber).foregroundStyle(Color.velix.ink)
                             Text("at \(at)").velixType(.ridingLabel).foregroundStyle(Color.velix.ink).lineLimit(1)
                         }
@@ -55,24 +60,30 @@ struct EtaBar: View {
                 }
             }
             .fixedSize()
+            // A rigid gap, so the pill's ideal width is the width it lays out at (a Spacer measures differently).
+            Spacer(minLength: 0)
             Button(action: onEnd) {
                 Text("End").velixType(.button).foregroundStyle(Color.velix.dangerInk)
-                    .frame(width: 64, height: 48)
-                    .background(Color.velix.danger, in: RoundedRectangle(cornerRadius: 14))
+                    .frame(width: 72, height: 48)
+                    .background(Color.velix.danger, in: RidingChrome.innerShape)
             }
             .buttonStyle(VelixPressStyle())
             .accessibilityLabel("End ride")
+            .padding(.leading, 20)
         }
-        .padding(.leading, CGFloat.velix.m).padding(.trailing, 6).padding(.vertical, 6)
-        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 20))
-        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 20))
+        .padding(RidingChrome.padding)
+        .frame(maxWidth: fill ? .infinity : nil)
+        .fixedSize(horizontal: !fill, vertical: false)
+        .ridingPanel()
     }
+
+    private var dot: some View { Text("·").foregroundStyle(Color.velix.ink3) }
 
     private static let pillNumber = VelixType.ridingNumber.sized(26, lineHeight: 28)
 
     private func pillStatus(_ icon: VelixIcon, _ title: String) -> some View {
-        HStack(spacing: 8) {
-            VelixIconView(icon, size: 22)
+        HStack(spacing: 10) {
+            VelixIconView(icon, size: 24)
             Text(title).velixType(VelixType.ridingStreet.sized(20, lineHeight: 24)).lineLimit(1)
         }
         .foregroundStyle(Color.velix.ink)

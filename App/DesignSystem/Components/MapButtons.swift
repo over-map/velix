@@ -41,8 +41,7 @@ struct RecenterButton: View {
                 VelixIconView(.locateFixed, size: 26)
                     .frame(width: 60, height: 60)
                     .foregroundStyle(Color.velix.ink)
-                    .background(Color.velix.surface, in: Circle())
-                    .velixElevation(VelixElevations.e1, in: Circle())
+                    .ridingPanel()
             }
             .buttonStyle(VelixPressStyle())
             .accessibilityLabel("Recenter on your location")

@@ -64,6 +64,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let mask: UIInterfaceOrientationMask = on ? .allButUpsideDown : .portrait
         guard mask != orientations else { return }
         orientations = mask
+        // The riding screen keeps its panels clear of the notch, on whichever side it is (RidingScreen.notchLeading).
+        if on { UIDevice.current.beginGeneratingDeviceOrientationNotifications() }
+        else { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             for window in scene.windows {
                 var vc = window.rootViewController

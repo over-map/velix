@@ -16,6 +16,8 @@ struct ManeuverBanner: View {
     /// The riding chip (Filippo, 9 Dec, layout A "corner chips": map first): a smaller tile and type, no road-type
     /// pill, as wide as its content. The caller passes `then` only when that turn comes soon after.
     var compact = false
+    /// The chip spans the width it is given (the landscape column, as wide as the ETA pill).
+    var fill = false
     @State private var announced: Int?
 
     var body: some View {
@@ -33,13 +35,14 @@ struct ManeuverBanner: View {
     }
 
     private var chip: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             if let stage { stage }
-            HStack(spacing: 12) {
-                maneuver.icon(size: 34)
+            HStack(spacing: 14) {
+                // As tall as the two lines beside it (36 + 2 + 22).
+                maneuver.icon(size: 36)
                     .foregroundStyle(Color.velix.accentInk)
-                    .frame(width: 52, height: 52)
-                    .background(Color.velix.accent, in: RoundedRectangle(cornerRadius: 14))
+                    .frame(width: 60, height: 60)
+                    .background(Color.velix.accent, in: RidingChrome.innerShape)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(distance).velixType(.ridingNumber).lineLimit(1)
                     Text(street).velixType(.ridingLabel).lineLimit(1).truncationMode(.tail)
@@ -56,9 +59,9 @@ struct ManeuverBanner: View {
                 .foregroundStyle(Color.velix.ink2)
             }
         }
-        .padding(12)
-        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 20))
-        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 20))
+        .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
+        .padding(RidingChrome.padding)
+        .ridingPanel()
     }
 
     private var banner: some View {
@@ -125,18 +128,19 @@ struct ManeuverBanner: View {
 struct RerouteBanner: View {
     /// The riding chip (as ManeuverBanner's `compact`): the title only.
     var compact = false
+    var fill = false
     var body: some View {
         if compact {
-            HStack(spacing: 12) {
-                VelixIconView(.loader, size: 30)
-                    .frame(width: 52, height: 52)
-                    .background(Color.velix.surface2, in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 14) {
+                VelixIconView(.loader, size: 36)
+                    .frame(width: 60, height: 60)
+                    .background(Color.velix.surface2, in: RidingChrome.innerShape)
                 Text("Rerouting").velixType(VelixType.ridingStreet.sized(24, lineHeight: 28))
             }
+            .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
             .foregroundStyle(Color.velix.ink)
-            .padding(12)
-            .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 20))
-            .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 20))
+            .padding(RidingChrome.padding)
+            .ridingPanel()
             .accessibilityElement(children: .combine)
         } else {
             full
@@ -191,7 +195,7 @@ struct StageStrip: View, Equatable {
     private var labels: [String] { ["Ride to station", metro ? "On the metro" : "On the train", "Ride"] }
 
     var body: some View {
-        HStack(spacing: 4) {
+        EqualWidths(spacing: 4) {
             ForEach(Array(labels.enumerated()), id: \.offset) { i, label in
                 let stage = i + 1
                 HStack(spacing: 5) {
@@ -226,4 +230,27 @@ struct StageStrip: View, Equatable {
         StageStrip(current: 3)
     }
     .padding().background(Color.velix.canvas)
+}
+
+/// Equal-width columns side by side, ideally as wide as the widest one's content in each, so none truncates when the
+/// room is there (an HStack of `maxWidth: .infinity` reports only the sum of its contents).
+struct EqualWidths: Layout {
+    var spacing: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let gaps = spacing * CGFloat(subviews.count - 1)
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let w = proposal.width ?? widest * CGFloat(subviews.count) + gaps
+        let each = (w - gaps) / CGFloat(subviews.count)
+        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: each, height: proposal.height)).height }.max() ?? 0
+        return CGSize(width: w, height: h)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let each = (bounds.width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count)
+        for (i, v) in subviews.enumerated() {
+            v.place(at: CGPoint(x: bounds.minX + CGFloat(i) * (each + spacing), y: bounds.minY), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: each, height: bounds.height))
+        }
+    }
 }

@@ -118,10 +118,18 @@ struct RidingScreen: View {
     @State private var columnRight: CGFloat?
     /// Landscape: the left edge of the docked controls (the map left free ends there).
     @State private var controlsLeft: CGFloat?
+    /// The safe area's frame (the status bar, notch and home indicator outside it), for the panels' margins.
+    @State private var safeFrame: CGRect?
+    /// Landscape: the notch is on the left (the phone turned anticlockwise; also snapshot tests, which have no scene).
+    /// Turning from one side straight to the other keeps the screen's size, so it follows the device's orientation.
+    @State private var notchLeading = RidingScreen.interfaceNotchLeading
 
     private var landscape: Bool { verticalSize == .compact }
     /// Landscape: the banner and the ETA bar in one column on the left, the map to its right.
     static let column: CGFloat = 340
+    /// Landscape riding: the chip and pill column's widest (the ETA pill needs about 350, the transit chip's stage
+    /// strip about 370).
+    static let sideColumn: CGFloat = 380
     /// Landscape: what the docked controls cover of the right edge.
     private var rightCover: CGFloat { (screenWidth ?? 0) - (controlsLeft ?? (screenWidth ?? 0) - 120) }
 
@@ -173,6 +181,8 @@ struct RidingScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { screenBottom = $0 }
+            Color.clear.allowsHitTesting(false)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { safeFrame = $0 }
             if state.onTrain == nil { rider.ignoresSafeArea().allowsHitTesting(false) }
             if let train = state.onTrain {
                 if landscape { onTrainSide(train) } else { onTrain(train) }
@@ -183,6 +193,15 @@ struct RidingScreen: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.velixRidingCap)
+        .environment(\.ridingChrome, true)
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            // Device landscapeLeft: the top (notch) on the left. Face up or down keeps the last side.
+            switch UIDevice.current.orientation {
+            case .landscapeLeft: notchLeading = true
+            case .landscapeRight: notchLeading = false
+            default: break
+            }
+        }
         .confirmationDialog("End this ride?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End ride", role: .destructive, action: onEnd)
             Button("Keep riding", role: .cancel) {}
@@ -221,10 +240,10 @@ struct RidingScreen: View {
     }
 
     /// Layout A "corner chips" (Filippo, 9 Dec: map first): the turn chip top left, the controls top right, the card
-    /// and the ETA pill bottom left.
+    /// and the ETA pill (the full width) at the bottom.
     private var riding: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: RidingChrome.margin) {
+            HStack(alignment: .top, spacing: RidingChrome.margin) {
                 CappedWidth(max: Self.column) { top }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
                 Spacer(minLength: 0)
@@ -232,17 +251,33 @@ struct RidingScreen: View {
             }
             Spacer(minLength: 0)
             bottomCard
-            eta.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
+            eta(fill: true).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
                 etaTop = $0; etaBar = VelixMap.covered(fromTop: $0)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .padding(.bottom, 4)
+        .padding(margins)
+        .ignoresSafeArea()
     }
 
-    private var eta: some View {
-        EtaBar(state: state.eta, onEnd: { confirmEnd = true }, compact: true)
+    /// From the screen's edges: `RidingChrome.margin`, or the safe area where the status bar, the home indicator (portrait)
+    /// or the notch (landscape, on its side only) would be in the way.
+    private var margins: EdgeInsets {
+        let m = RidingChrome.margin
+        guard let safe = safeFrame, let w = screenWidth, let h = screenBottom else { return EdgeInsets(top: m, leading: m, bottom: m, trailing: m) }
+        let inset = EdgeInsets(top: safe.minY, leading: safe.minX, bottom: h - safe.maxY, trailing: w - safe.maxX)
+        if !landscape { return EdgeInsets(top: max(m, inset.top), leading: m, bottom: max(m, inset.bottom), trailing: m) }
+        // On its side the home indicator's strip stays clear of the corner panels; only the notch's side keeps its inset.
+        return EdgeInsets(top: m, leading: notchLeading ? max(m, inset.leading) : m, bottom: m,
+                          trailing: notchLeading ? m : max(m, inset.trailing))
+    }
+
+    private static var interfaceNotchLeading: Bool {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.effectiveGeometry.interfaceOrientation != .landscapeLeft
+    }
+
+    private func eta(fill: Bool = false) -> some View {
+        EtaBar(state: state.eta, onEnd: { confirmEnd = true }, compact: true, fill: fill)
     }
 
     // MARK: Landscape
@@ -250,11 +285,11 @@ struct RidingScreen: View {
     /// The phone on its side, layout A: the turn chip top left and the ETA pill bottom left in one column, the card
     /// beside the chip, the controls on the right; the rider in the middle of the map between the column and them.
     private var ridingSide: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 10) {
-                CappedWidth(max: Self.column) { top }
-                Spacer(minLength: 0)
-                eta
+        HStack(alignment: .top, spacing: RidingChrome.margin) {
+            // Chip and pill share one width (the wider one's, at most the column's), top and bottom of the column.
+            EdgeColumn(maxWidth: Self.sideColumn) {
+                chip(fill: true)
+                eta(fill: true)
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { columnRight = $0 }
             // Chip, card and pill don't fit one column in 393 pt: the card goes beside the chip, on the map.
@@ -263,9 +298,8 @@ struct RidingScreen: View {
             controls
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { controlsLeft = $0 }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .padding(.bottom, 4)
+        .padding(margins)
+        .ignoresSafeArea()
     }
 
     /// P6 S5d on its side: the strip and the countdown sheet in the column, the whole trip to their right. When both
@@ -339,15 +373,17 @@ struct RidingScreen: View {
 
     // MARK: Cards
 
-    @ViewBuilder private var top: some View {
+    @ViewBuilder private var top: some View { chip(fill: false) }
+
+    @ViewBuilder private func chip(fill: Bool) -> some View {
         switch state.top {
         case .rerouting:
-            RerouteBanner(compact: true)
+            RerouteBanner(compact: true, fill: fill)
         case let .turn(turn, _, _):
             // The chip drops the road-type pill (the line shows the way) and names the following turn only when close.
             ManeuverBanner(maneuver: turn.maneuver, distance: RideSession.distance(turn.meters), street: turn.street,
                            then: turn.thenSoon.map { ($0.maneuver, $0.street) }, stage: state.stage, meters: turn.meters,
-                           compact: true)
+                           compact: true, fill: fill)
         }
     }
 
@@ -452,5 +488,29 @@ struct CappedWidth: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Two panels at the top and the bottom of the height it is given, both as wide as the wider one wants (at most
+/// `maxWidth`): the landscape riding column, so the turn chip and the ETA pill line up on both edges.
+struct EdgeColumn: Layout {
+    let maxWidth: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = width(subviews)
+        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.reduce(0, +)
+        return CGSize(width: w, height: proposal.height ?? h)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let p = ProposedViewSize(width: bounds.width, height: nil)
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: p)
+        if subviews.count > 1 { subviews.last?.place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: p) }
+    }
+    private func width(_ subviews: Subviews) -> CGFloat {
+        // Rigid: the card beside the column gives way, never the chip or the pill (they'd stop lining up).
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let w = Swift.min(ideal, maxWidth)
+        // A panel may need a little more than its ideal once laid out at `w` (rigid parts, rounding): all take the
+        // widest real width, so both edges always line up.
+        return subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).width }.max() ?? w
     }
 }
