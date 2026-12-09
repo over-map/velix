@@ -109,8 +109,9 @@ struct RidingScreen: View {
     @State private var trainCard: CGFloat?
     @State private var etaBar: CGFloat?
     @State private var etaTop: CGFloat?
-    /// Measured: the banner's bottom edge (the map area left free starts there), and the screen's bottom edge (the
-    /// riding screen's own, not the device's: snapshot tests render at a fixed size).
+    /// Measured: the controls' bottom edge (the map area left free starts there: always below the chip, and steady
+    /// while the chip grows a "Then" line), and the screen's bottom edge (the riding screen's own, not the device's:
+    /// snapshot tests render at a fixed size).
     @State private var bannerBottom: CGFloat?
     @State private var screenBottom: CGFloat?
     /// Landscape, measured: the screen's width, and the right edge of the cards' column (the map left free starts there).
@@ -127,8 +128,8 @@ struct RidingScreen: View {
     private var landscape: Bool { verticalSize == .compact }
     /// Landscape: the banner and the ETA bar in one column on the left, the map to its right.
     static let column: CGFloat = 340
-    /// Landscape riding: the chip and pill column's widest (the ETA pill needs about 350, the transit chip's stage
-    /// strip about 370).
+    /// Landscape riding: the chip and pill column, a fixed width (Filippo, 9 Dec: the chip mustn't resize with each
+    /// street) that fits the widest content (the ETA pill about 350, the transit chip's stage strip about 370).
     static let sideColumn: CGFloat = 380
     /// Landscape: what the docked controls cover of the right edge.
     private var rightCover: CGFloat { (screenWidth ?? 0) - (controlsLeft ?? (screenWidth ?? 0) - 120) }
@@ -235,6 +236,8 @@ struct RidingScreen: View {
         VStack(spacing: 12) {
             MapControlStack(voice: voice.control, view: camera.view, overview: camera.isOverview,
                             onVoice: onVoice, onView: onView, onOverview: onOverview)
+                // The stack alone (Recenter comes and goes beneath it): portrait's free map area starts here.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
             if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
         }
     }
@@ -244,9 +247,8 @@ struct RidingScreen: View {
     private var riding: some View {
         VStack(alignment: .leading, spacing: RidingChrome.margin) {
             HStack(alignment: .top, spacing: RidingChrome.margin) {
-                CappedWidth(max: Self.column) { top }
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
-                Spacer(minLength: 0)
+                // As wide as the room up to the controls, whatever the street (Filippo, 9 Dec: a steady chip).
+                chip(fill: true)
                 controls
             }
             Spacer(minLength: 0)
@@ -286,11 +288,13 @@ struct RidingScreen: View {
     /// beside the chip, the controls on the right; the rider in the middle of the map between the column and them.
     private var ridingSide: some View {
         HStack(alignment: .top, spacing: RidingChrome.margin) {
-            // Chip and pill share one width (the wider one's, at most the column's), top and bottom of the column.
-            EdgeColumn(maxWidth: Self.sideColumn) {
+            // Chip and pill: one fixed width, top and bottom of the column.
+            VStack(spacing: 0) {
                 chip(fill: true)
+                Spacer(minLength: RidingChrome.margin)
                 eta(fill: true)
             }
+            .frame(width: Self.sideColumn)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { columnRight = $0 }
             // Chip, card and pill don't fit one column in 393 pt: the card goes beside the chip, on the map.
             bottomCard.frame(maxWidth: Self.column, alignment: .topLeading)
@@ -372,8 +376,6 @@ struct RidingScreen: View {
     }
 
     // MARK: Cards
-
-    @ViewBuilder private var top: some View { chip(fill: false) }
 
     @ViewBuilder private func chip(fill: Bool) -> some View {
         switch state.top {
@@ -477,40 +479,5 @@ struct RiderPuck: View {
 extension VoiceMode {
     var control: MapControlStack.Voice {
         switch self { case .all: .all; case .alerts: .alerts; case .mute: .mute }
-    }
-}
-
-/// Proposes at most `max` wide and takes its content's own width (a `frame(maxWidth:)` would grow to `max`).
-struct CappedWidth: Layout {
-    let max: CGFloat
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(ProposedViewSize(width: Swift.min(proposal.width ?? max, max), height: proposal.height)) ?? .zero
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
-}
-
-/// Two panels at the top and the bottom of the height it is given, both as wide as the wider one wants (at most
-/// `maxWidth`): the landscape riding column, so the turn chip and the ETA pill line up on both edges.
-struct EdgeColumn: Layout {
-    let maxWidth: CGFloat
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = width(subviews)
-        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.reduce(0, +)
-        return CGSize(width: w, height: proposal.height ?? h)
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let p = ProposedViewSize(width: bounds.width, height: nil)
-        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: p)
-        if subviews.count > 1 { subviews.last?.place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: p) }
-    }
-    private func width(_ subviews: Subviews) -> CGFloat {
-        // Rigid: the card beside the column gives way, never the chip or the pill (they'd stop lining up).
-        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
-        let w = Swift.min(ideal, maxWidth)
-        // A panel may need a little more than its ideal once laid out at `w` (rigid parts, rounding): all take the
-        // widest real width, so both edges always line up.
-        return subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).width }.max() ?? w
     }
 }
