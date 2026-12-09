@@ -31,14 +31,17 @@ struct StreetTag: View {
     /// Room for the outline's outer half: the tip stays inside the image, a hair from its bottom corner (the anchor).
     static let inset: CGFloat = 1
 
-    /// The pill and its pointer as one outline (8 Dec: a separate dark wedge read as broken). The pointer leaves the
-    /// pill's bottom edge just inside the rounded corner and ends at the image's bottom corner, on the turn's side.
+    /// The pill and its pointer as one outline (8 Dec: a separate dark wedge read as broken). The pointer continues the
+    /// pill's side down to the image's bottom corner, on the turn's side, and slants back to the pill's bottom edge.
     struct Bubble: Shape {
         let lift: CGFloat
         let radius: CGFloat
         let toRight: Bool
         /// The pointer's base on the pill's bottom edge.
         static let base: CGFloat = 12
+        /// The rounded tip (it ends about 4 pt above the point) and the soft join where the pointer meets the pill.
+        static let tipRadius: CGFloat = 3
+        static let joinRadius: CGFloat = 6
 
         func path(in rect: CGRect) -> Path {
             let w = rect.width, h = rect.height - lift, r = min(radius, h / 2)
@@ -46,10 +49,12 @@ struct StreetTag: View {
             p.move(to: CGPoint(x: r, y: 0))
             p.addLine(to: CGPoint(x: w - r, y: 0))
             p.addArc(tangent1End: CGPoint(x: w, y: 0), tangent2End: CGPoint(x: w, y: r), radius: r)
-            p.addLine(to: CGPoint(x: w, y: h - r))
-            p.addArc(tangent1End: CGPoint(x: w, y: h), tangent2End: CGPoint(x: w - r, y: h), radius: r)
-            p.addLine(to: CGPoint(x: w, y: h + lift))               // the tip, under the pill's right edge
-            p.addLine(to: CGPoint(x: w - r - Self.base, y: h))
+            // The pill's edge runs straight down into the pointer; the tip and the join back into the pill are
+            // rounded (Filippo, 9 Dec: the sharp pointer didn't match the UI's rounded corners).
+            p.addArc(tangent1End: CGPoint(x: w, y: h + lift), tangent2End: CGPoint(x: w - r - Self.base, y: h),
+                     radius: Self.tipRadius)                       // the tip, under the pill's right edge
+            p.addArc(tangent1End: CGPoint(x: w - r - Self.base, y: h), tangent2End: CGPoint(x: r, y: h),
+                     radius: Self.joinRadius)
             p.addLine(to: CGPoint(x: r, y: h))
             p.addArc(tangent1End: CGPoint(x: 0, y: h), tangent2End: CGPoint(x: 0, y: h - r), radius: r)
             p.addLine(to: CGPoint(x: 0, y: r))
