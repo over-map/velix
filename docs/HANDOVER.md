@@ -35,8 +35,8 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 2. ~~**Pack updates in a background download**~~ Done 8 Dec: a background `URLSession` plus a `BGProcessingTask`; downloads go on with the phone locked (checked on iFil).
 3. ~~**Next-turn street tag beside the line:**~~ Done 8 Dec: a speech bubble beside the line on the turn's side, held at the turn's step end (it flickered).
 4. ~~**Start from another place**~~ Done 8 Dec (asked 19 and 29 Oct, the most requested): a From / To bar on top of route options, as in Google Maps; the approach to a far start is ridden first.
-5. **Riding in landscape:** the riding screens rotate; the rest stays portrait (no landscape design, bottom sheets up to 520 pt).
-6. **Housekeeping:** outside-region check against `coverage.geojson` if it's a polygon; delete local branches (archive the unmerged ones as tags first).
+5. ~~**Riding in landscape**~~ Done 9 Dec (#97, #98): the riding screens rotate, the rest stays portrait. Riding became map first on the way: a full-width turn chip, the controls low on the right, the ETA as one pill, one geometry for every panel (`RidingChrome`).
+6. ~~**Housekeeping**~~ Done 9 Dec: "outside your region" already followed the coverage outline (since the per-region packs; now tested); old local branches deleted, the unmerged ones kept as `archive/<branch>` tags on GitHub.
 
 Answered on 8 Dec: tram *crossings* don't count in scoring; `trenitalia://` works on his phone.
 Still open: keep or remove the "Why this route → On your route" hazard rows; country and region borders hidden under satellite imagery.

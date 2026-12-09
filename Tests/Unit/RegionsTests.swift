@@ -25,6 +25,23 @@ struct RegionsTests {
         #expect(!ring.contains(LatLon(lat: 11, lon: 2)))
     }
 
+    /// "Outside your region" (S1e) follows the coverage outline, not its bbox: a diamond's corners are inside the
+    /// box but outside the region. Packs from before Nov 2026 (no outline) fall back to the bbox.
+    @Test func outsideTheRegionFollowsTheCoverageOutlineNotItsBox() {
+        let diamond = RegionShape(polygons: [[[[5, 0], [10, 5], [5, 10], [0, 5], [5, 0]]]])
+        var m = RegionPackManifest(schema: 1, pack: "diamond", name: "Diamond", version: "2026.11", built: "2026-11-01",
+                                   valhalla: "3.9.0", bbox: [0, 0, 10, 10], files: [], downloadBytes: 1, unpackedBytes: 1,
+                                   budgetBytes: 1, sources: [])
+        m.polygon = diamond
+        m.coverage = .init(bufferKm: 10, bbox: [0, 0, 10, 10], polygon: diamond)
+        #expect(m.covers(LatLon(lat: 5, lon: 5)))
+        #expect(!m.covers(LatLon(lat: 1, lon: 1)))          // inside the box, outside the outline
+        m.polygon = nil
+        m.coverage = nil
+        #expect(m.covers(LatLon(lat: 1, lon: 1)))           // old pack: the box
+        #expect(!m.covers(LatLon(lat: 11, lon: 1)))
+    }
+
     @Test func aTripPlansInThePackCoveringBothEnds() {
         let dir = FileManager.default.temporaryDirectory.appending(path: "velix-regions-\(UUID().uuidString)")
         let west = InstalledRegionPack(directory: dir, manifest: Self.manifest("west", border: Self.box(0, 0, 5, 5), coverage: Self.box(0, 0, 5.5, 5)))
