@@ -13,12 +13,13 @@ struct EtaBar: View {
     }
     let state: State
     var onEnd: () -> Void = {}
+    @Environment(\.velixInPanel) private var inPanel
 
     var body: some View {
         HStack(spacing: 12) {
             switch state {
             case let .normal(arrival, minutes, km):
-                HStack(spacing: 22) {
+                HStack(spacing: inPanel ? 18 : 22) {
                     number(arrival, "arrival")
                     number(minutes, "min")
                     number(km, "km")
@@ -57,9 +58,10 @@ struct EtaBar: View {
             .buttonStyle(VelixPressStyle())
             .accessibilityLabel("End ride")
         }
-        .padding(EdgeInsets(top: 14, leading: 22, bottom: 34, trailing: 16))
-        .background(Color.velix.surface, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
-        .velixElevation(VelixElevations.e3, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
+        // In the landscape panel: the banner's side margins, and the panel's own bottom.
+        .padding(inPanel ? EdgeInsets(top: 14, leading: CGFloat.velix.m, bottom: 14, trailing: CGFloat.velix.m)
+                         : EdgeInsets(top: 14, leading: 22, bottom: 34, trailing: 16))
+        .velixCardSurface(VelixElevations.e3, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
     }
 
     private func number(_ value: String, _ unit: String) -> some View {

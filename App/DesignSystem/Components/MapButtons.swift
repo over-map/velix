@@ -34,6 +34,8 @@ struct MapButton: View {
 struct RecenterButton: View {
     var following = false
     var riding = false
+    /// Riding, docked to the right edge as MapControlStack's `docked`.
+    var docked = false
     var action: () -> Void = {}
     var body: some View {
         if riding {
@@ -41,8 +43,7 @@ struct RecenterButton: View {
                 VelixIconView(.locateFixed, size: 26)
                     .frame(width: 60, height: 60)
                     .foregroundStyle(Color.velix.ink)
-                    .background(Color.velix.surface, in: Circle())
-                    .velixElevation(VelixElevations.e1, in: Circle())
+                    .modifier(RidingButtonSurface(docked: docked))
             }
             .buttonStyle(VelixPressStyle())
             .accessibilityLabel("Recenter on your location")
@@ -82,4 +83,16 @@ struct NavigationArrow: Shape {
 #Preview {
     HStack(spacing: 14) { MapButton(); MapButton(active: true); RecenterButton(); RecenterButton(following: true); RecenterButton(riding: true) }
         .padding().background(Color.velix.canvas)
+}
+
+/// Recenter while riding: a circle, or docked as the controls (MapControlSurface).
+private struct RidingButtonSurface: ViewModifier {
+    let docked: Bool
+    func body(content: Content) -> some View {
+        if docked {
+            content.modifier(MapControlSurface(docked: true))
+        } else {
+            content.background(Color.velix.surface, in: Circle()).velixElevation(VelixElevations.e1, in: Circle())
+        }
+    }
 }

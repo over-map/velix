@@ -13,6 +13,9 @@ struct MapControlStack: View {
     var onVoice: () -> Void = {}
     var onView: () -> Void = {}
     var onOverview: () -> Void = {}
+    /// Docked to the right edge (landscape riding, 9 Dec): placed against the safe area, the surface runs on to the
+    /// screen's edge and only the map side is round.
+    var docked = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,9 +26,7 @@ struct MapControlStack: View {
             cell(.route, a11y: "Route overview", on: overview, toggle: true, action: onOverview)
         }
         .frame(width: 60)
-        .background(Color.velix.surface)
-        .clipShape(Capsule())
-        .velixElevation(VelixElevations.e1, in: Capsule())
+        .modifier(MapControlSurface(docked: docked))
     }
 
     private var divider: some View { Rectangle().fill(Color.velix.line).frame(height: 1) }
@@ -62,6 +63,26 @@ struct MapControlStack: View {
         MapControlStack(voice: .alerts, view: .threeD)
         MapControlStack(voice: .mute, view: .north)
         MapControlStack(overview: true)
+        MapControlStack(docked: true)
     }
     .padding().background(Color.velix.canvas)
+}
+
+/// The riding controls' surface: a capsule, or docked to the right edge (`.ignoresSafeArea` carries it on to the
+/// screen's edge) with only the map side round.
+struct MapControlSurface: ViewModifier {
+    let docked: Bool
+    func body(content: Content) -> some View {
+        if docked {
+            let shape = UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: 30)
+            content
+                .clipShape(Rectangle())
+                .background {
+                    shape.fill(Color.velix.surface).velixElevation(VelixElevations.e1, in: shape)
+                        .ignoresSafeArea(edges: .trailing)
+                }
+        } else {
+            content.background(Color.velix.surface).clipShape(Capsule()).velixElevation(VelixElevations.e1, in: Capsule())
+        }
+    }
 }

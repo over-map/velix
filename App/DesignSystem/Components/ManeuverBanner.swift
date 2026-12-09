@@ -41,8 +41,7 @@ struct ManeuverBanner: View {
             }
         }
         .padding(.horizontal, CGFloat.velix.m).padding(.vertical, 14)
-        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 24))
-        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
+        .velixCardSurface(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(.updatesFrequently)
@@ -103,8 +102,7 @@ struct RerouteBanner: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, CGFloat.velix.m).padding(.vertical, 14)
-        .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: 24))
-        .velixElevation(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
+        .velixCardSurface(VelixElevations.e1, in: RoundedRectangle(cornerRadius: 24))
         .accessibilityElement(children: .combine)
     }
 }

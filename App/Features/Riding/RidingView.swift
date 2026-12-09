@@ -116,10 +116,16 @@ struct RidingScreen: View {
     /// Landscape, measured: the screen's width, and the right edge of the cards' column (the map left free starts there).
     @State private var screenWidth: CGFloat?
     @State private var columnRight: CGFloat?
+    /// Landscape: the left edge of the docked controls (the map left free ends there).
+    @State private var controlsLeft: CGFloat?
 
     private var landscape: Bool { verticalSize == .compact }
     /// Landscape: the banner and the ETA bar in one column on the left, the map to its right.
     static let column: CGFloat = 340
+    /// Landscape riding: the panel's width inside the safe area (the ETA row's numbers and End fit at 368).
+    static let panel: CGFloat = 372
+    /// Landscape: what the docked controls cover of the right edge.
+    private var rightCover: CGFloat { (screenWidth ?? 0) - (controlsLeft ?? (screenWidth ?? 0) - 120) }
 
     /// The overview fits the rest of the trip between the banner and the ETA bar (design/p4/maps.js rOver: 250 / 120,
     /// plus 20 so the ends clear them; VelixMap adds 40 all round).
@@ -132,9 +138,10 @@ struct RidingScreen: View {
     private var placed: MapCamera? {
         if landscape {
             // The map right of the column, full height: 2D in its middle, 3D low as in portrait.
-            guard var t = target, camera.isFollowing, let left = columnRight, let w = screenWidth, w > left else { return target }
+            guard var t = target, camera.isFollowing, let left = columnRight, let w = screenWidth, w - rightCover > left
+            else { return target }
             t.anchor = t.pitch > 0 ? 0.9 : 0.5
-            t.anchorX = (left + w) / 2 / w
+            t.anchorX = (left + w - rightCover) / 2 / w
             return t
         }
         guard var t = target, camera.isFollowing, let top = bannerBottom, let etaTop = etaTop, let h = screenBottom else { return target }
@@ -154,7 +161,7 @@ struct RidingScreen: View {
 
     /// Landscape: what the column (and the controls on the right) cover, for the overview and the train's fits.
     private var sideInsets: UIEdgeInsets {
-        UIEdgeInsets(top: 0, left: columnRight ?? Self.column + 69, bottom: 0, right: 60)
+        UIEdgeInsets(top: 0, left: columnRight ?? Self.column + 69, bottom: 0, right: rightCover)
     }
 
     /// The weak-GPS halo around the rider (P5 S4h).
@@ -207,11 +214,11 @@ struct RidingScreen: View {
     }
 
     /// The controls on the right edge (P5), and Recenter under them after a pan.
-    private var controls: some View {
-        VStack(spacing: 12) {
+    private func controls(docked: Bool = false) -> some View {
+        VStack(alignment: .trailing, spacing: 12) {
             MapControlStack(voice: voice.control, view: camera.view, overview: camera.isOverview,
-                            onVoice: onVoice, onView: onView, onOverview: onOverview)
-            if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
+                            onVoice: onVoice, onView: onView, onOverview: onOverview, docked: docked)
+            if camera.isPanned { RecenterButton(riding: true, docked: docked, action: onRecenter) }
         }
     }
 
@@ -221,7 +228,7 @@ struct RidingScreen: View {
                 top.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bannerBottom = $0 }
                 HStack(alignment: .top) {
                     Spacer()
-                    controls
+                    controls()
                 }
                 .padding(.top, 18)
                 Spacer(minLength: 0)
@@ -240,27 +247,36 @@ struct RidingScreen: View {
 
     // MARK: Landscape
 
-    /// The phone on its side: banner and ETA bar in a column on the left, the card beside the banner, the controls on
-    /// the right edge, the rider in the middle of the map the column leaves free.
+    /// The phone on its side (Filippo, 9 Dec): one panel down the left edge with the turn on top and the ETA row at
+    /// the bottom, the controls docked to the right edge, the card beside the panel, the rider in the middle of the
+    /// map between them.
     private var ridingSide: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 top
                 Spacer(minLength: 0)
+                Rectangle().fill(Color.velix.line).frame(height: 1).padding(.horizontal, CGFloat.velix.m)
                 EtaBar(state: state.eta) { confirmEnd = true }
             }
-            .frame(width: Self.column)
+            .environment(\.velixInPanel, true)
+            .padding(.top, 4)
+            .frame(width: Self.panel)
+            // The surface runs on to the screen's left, top and bottom edges.
+            .background {
+                Self.panelShape.fill(Color.velix.surface).velixElevation(VelixElevations.e3, in: Self.panelShape)
+                    .ignoresSafeArea()
+            }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { columnRight = $0 }
-            // The hazard card or notice beside the banner, on the map: banner, card and ETA bar don't fit one column
-            // in 393 pt. The rider stays below it (2D at mid-height, 3D low).
-            bottomCard.frame(maxWidth: Self.column, alignment: .topLeading)
+            // The hazard card or notice beside the panel, on the map; the rider stays below it (2D at mid-height,
+            // 3D low).
+            bottomCard.frame(maxWidth: Self.column, alignment: .topLeading).padding([.leading, .top], 10)
             Spacer(minLength: 0)
-            controls
+            controls(docked: true).padding(.top, 10)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { controlsLeft = $0 }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .ignoresSafeArea(edges: .bottom)
     }
+
+    private static let panelShape = UnevenRoundedRectangle(bottomTrailingRadius: 26, topTrailingRadius: 26)
 
     /// P6 S5d on its side: the strip and the countdown sheet in the column, the whole trip to their right. When both
     /// don't fit the height, the column scrolls.
