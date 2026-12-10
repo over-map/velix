@@ -1,19 +1,12 @@
 import SwiftUI
 
-/// WhyThisRoute (P2 §08, S3): collapsed link; expanded list of hazards on your route and roads avoided.
-/// Same items as the map (striped tubes = on your route, dashed lilac = avoided), so the map lines have an accessible twin.
+/// WhyThisRoute (P2 §08, S3): collapsed link; expanded list of the roads Best avoids.
+/// Same roads as the map's dashed lilac lines, so they have an accessible twin. The "On your route" hazard rows
+/// were removed (Filippo, 10 Dec 2026): hazards steer routing but aren't shown on a route.
 struct WhyThisRoute: View {
-    struct Hazard: Hashable {
-        var type: HazardType
-        var subtitle: String
-        var count: Int?
-        /// Trailing value instead of a count ("70 m" for cobbles, P4 S3b).
-        var amount: String?
-    }
     struct Avoided: Hashable { var name: String; var reason: String }
 
     @Binding var expanded: Bool
-    var hazards: [Hazard] = []
     var avoided: [Avoided] = []
 
     var body: some View {
@@ -30,44 +23,10 @@ struct WhyThisRoute: View {
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .onChange(of: expanded) { _, open in AccessibilityNotification.Announcement(open ? "Expanded" : "Collapsed").post() }
             if expanded {
-                SectionLabel("On your route")
-                ForEach(hazards, id: \.self) { HazardRow(hazard: $0) }
-                SectionLabel("Avoided").padding(.top, CGFloat.velix.s)
+                SectionLabel("Avoided")
                 ForEach(avoided, id: \.self) { AvoidedRow(avoided: $0) }
             }
         }
-    }
-}
-
-/// HazardRow: coral glyph tile, hazard name, where, how many.
-struct HazardRow: View {
-    let hazard: WhyThisRoute.Hazard
-    var body: some View {
-        HStack(spacing: CGFloat.velix.s) {
-            HazardMarker(type: hazard.type, style: .tile)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(hazard.type.title).velixType(.rowTitle).foregroundStyle(Color.velix.ink)
-                Text(hazard.subtitle).velixType(.rowSubtitle).foregroundStyle(Color.velix.ink2)
-            }
-            Spacer(minLength: 0)
-            if let amount = hazard.amount ?? hazard.count.map({ "\($0)×" }) {
-                Text(amount).velixType(.label).foregroundStyle(Color.velix.ink2)
-            }
-        }
-        .padding(.vertical, CGFloat.velix.s)
-        .frame(minHeight: 64)
-        .overlay(alignment: .top) { Rectangle().fill(Color.velix.line).frame(height: 1) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hazard.spoken)
-        .accessibilityAddTraits(.isStaticText)
-    }
-}
-
-extension WhyThisRoute.Hazard {
-    /// P8: "Tram rails crossing, 4 on your route: Piazza Oberdan, Via Melzo, …".
-    var spoken: String {
-        let how = count.map { "\($0) on your route" } ?? amount.map(Format.spoken)
-        return [type.title, how].compactMap { $0 }.joined(separator: ", ") + (subtitle.isEmpty ? "" : ": \(subtitle)")
     }
 }
 
@@ -110,7 +69,6 @@ struct AvoidedLineGlyph: View {
     VStack(alignment: .leading) {
         WhyThisRoute(expanded: .constant(false))
         WhyThisRoute(expanded: .constant(true),
-                     hazards: [.init(type: .tram, subtitle: "Viale Romagna", count: 1), .init(type: .door, subtitle: "Via Pascoli, 150 m", count: nil)],
                      avoided: [.init(name: "Corso Buenos Aires", reason: "Rails along lane"), .init(name: "Via Plinio", reason: "Cobbles 300 m")])
     }
     .padding().background(Color.velix.canvas)

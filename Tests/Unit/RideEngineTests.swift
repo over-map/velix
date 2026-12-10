@@ -212,7 +212,6 @@ struct HazardTrackerTests {
         let line = [LatLon(lat: 45.47, lon: 9.20), LatLon(lat: 45.47, lon: 9.22)]
         #expect(MapRouteModel(best: line, hazards: hs).hazards.isEmpty)
         #expect(MapRouteModel(best: line, hazards: hs).tubes.isEmpty)
-        #expect(!HazardType.tram.listed && HazardType.cobbles.listed)
     }
 
     @Test func weakGPSAlertsEarlier() {

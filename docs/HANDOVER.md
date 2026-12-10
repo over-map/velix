@@ -39,7 +39,7 @@ The free Personal Team profile expires then and the app stops opening on the iPh
 6. ~~**Housekeeping**~~ Done 9 Dec: "outside your region" already followed the coverage outline (since the per-region packs; now tested); old local branches deleted, the unmerged ones kept as `archive/<branch>` tags on GitHub.
 
 Answered on 8 Dec: tram *crossings* don't count in scoring; `trenitalia://` works on his phone.
-Still open: keep or remove the "Why this route → On your route" hazard rows; country and region borders hidden under satellite imagery.
+Answered on 10 Dec: the "Why this route → On your route" hazard rows are removed; borders now draw over satellite imagery.
 
 **Dropped, don't bring back:**
 - Apple Health and Strava;
@@ -53,7 +53,8 @@ Still open: keep or remove the "Why this route → On your route" hazard rows; c
 - a map style remembered per ride type (it's per session now);
 - more M10 test rides;
 - hazards on the browse map (8 Dec);
-- an exact battery %/h (8 Dec: no more rides).
+- an exact battery %/h (8 Dec: no more rides);
+- hazard rows in "Why this route" (10 Dec).
 
 ### 2.5 M10 PR 4: demo, last (plan agreed on 6 Nov: "Script + recorded clips (Recommended)")
 - Install a Release build on the phone and run a smoke pass.

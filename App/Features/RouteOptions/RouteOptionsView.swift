@@ -227,8 +227,8 @@ struct RouteOptionsView: View {
                     model.transitSelected = true
                 }
             }
-            if !model.hazardRows.isEmpty || !model.avoidedRows.isEmpty {
-                WhyThisRoute(expanded: $model.whyExpanded, hazards: model.hazardRows, avoided: model.avoidedRows)
+            if !model.avoidedRows.isEmpty {
+                WhyThisRoute(expanded: $model.whyExpanded, avoided: model.avoidedRows)
             }
         case let .blocked(rule, type, _):
             blocked(rule: rule, type: type)

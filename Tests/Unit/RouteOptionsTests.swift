@@ -31,12 +31,8 @@ struct RouteOptionsTests {
         #expect(m.chosen?.seconds == Double(13 * 60))   // nothing else to ride
     }
 
-    @Test func whyThisRouteRows() {
+    @Test func whyThisRouteListsTheAvoidedRoads() {
         let m = RouteOptionsModel(destination: AppSamples.politecnico, state: .options(AppSamples.options()))
-        let rows = m.hazardRows
-        #expect(rows.map(\.type) == [.cobbles, .steps])           // tram rails aren't listed (29 Oct)
-        #expect(rows[1].count == 1 && rows[1].subtitle == "Piazza Oberdan")
-        #expect(rows[0].amount == "70 m")
         #expect(m.avoidedRows.map(\.name) == ["Viale Piave", "Via Morgagni"])
     }
 

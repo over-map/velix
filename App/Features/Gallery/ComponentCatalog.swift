@@ -54,7 +54,7 @@ enum ComponentCatalog {
         e("DifferenceLine", "nearlyEqual") { DifferenceLine(text: "Fastest is **only 40 s quicker**, with 2 rail crossings", standalone: true) },
         e("WhyThisRoute", "collapsed") { WhyThisRoute(expanded: .constant(false)) },
         e("WhyThisRoute", "expanded") {
-            WhyThisRoute(expanded: .constant(true), hazards: sampleHazards, avoided: sampleAvoided)
+            WhyThisRoute(expanded: .constant(true), avoided: sampleAvoided)
         },
         e("TransitSuggestionRow", "train") {
             TransitSuggestionRow(mode: .train, title: "Long ride? Hop on the train with your bike",
@@ -291,11 +291,6 @@ enum ComponentCatalog {
         .descent: "−9% for 200 m, brake early", .climb: "+8% for 300 m, shift down early",
     ]
     static let sampleMix: [MixCategory: Double] = [.protected: 1600, .painted: 1100, .quiet: 1100, .mixed: 600, .cobbles: 500, .unpaved: 400]
-    static let sampleHazards: [WhyThisRoute.Hazard] = [
-        .init(type: .tram, subtitle: "Viale Romagna", count: 1),
-        .init(type: .door, subtitle: "Via Pascoli, 150 m", count: nil),
-        .init(type: .cobbles, subtitle: "Piazza Ascoli, 70 m", count: nil),
-    ]
     static let sampleAvoided: [WhyThisRoute.Avoided] = [
         .init(name: "Corso Buenos Aires", reason: "Rails along lane"),
         .init(name: "Via Plinio", reason: "Cobbles 300 m"),
