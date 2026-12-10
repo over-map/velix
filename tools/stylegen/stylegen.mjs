@@ -206,6 +206,14 @@ function style(name, mode) {
       'line-width': ['interpolate', ['exponential', 1.5], ['zoom'],
       ...ZS.filter((z) => z >= 11).flatMap((z) => [z, ['case', river, r2(Math.max(0.7, interp(W.water, z))), r2(interp(W.water, z))]])] } });
 
+  // ---- satellite imagery (7 Nov; above the waterways, under the borders since 10 Dec): over the area fills (land cover and water stay below as the offline fallback
+  // where no tile is cached), under boundaries, roads and labels; no buildings over photos. Served by the app
+  // (PackTileProtocol `imagery`: EOX Sentinel-2 cloudless, 10 m, enlarged above z14; Esri dropped 9 Nov), online and cached.
+  if (sat) add({ id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 150 } });
+  // National aerial photos over it from z13 where a country publishes them openly (23 Nov; PackTileProtocol
+  // `imagery-hd`, AerialImagery.swift): elsewhere the tile is empty and EOX shows through.
+  if (sat) add({ id: 'imagery-hd', type: 'raster', source: 'imagery-hd', minzoom: 13, paint: { 'raster-fade-duration': 150 } });
+
   // ---- borders (6 Nov): countries a soft band and a line, regions dashed, provinces dotted; not at sea ----
   const land = ['!=', ['get', 'maritime'], 1];
   const admin = (l) => ['==', ['get', 'admin_level'], l];
@@ -224,14 +232,6 @@ function style(name, mode) {
       layout: lineLayoutRound(), paint: { 'line-color': P.placeMajor, 'line-opacity': fade(0.5, 1.5, null, null, mode === 'day' ? 0.5 : 0.6),
         'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 3, 0.6, 6, 1, 10, 1.6, 14, 2.4],
         ...(disputed ? { 'line-dasharray': ['literal', [3, 2]] } : {}) } });
-
-  // ---- satellite imagery (7 Nov): over the area fills (land cover and water stay below as the offline fallback
-  // where no tile is cached), under boundaries, roads and labels; no buildings over photos. Served by the app
-  // (PackTileProtocol `imagery`: EOX Sentinel-2 cloudless, 10 m, enlarged above z14; Esri dropped 9 Nov), online and cached.
-  if (sat) add({ id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 150 } });
-  // National aerial photos over it from z13 where a country publishes them openly (23 Nov; PackTileProtocol
-  // `imagery-hd`, AerialImagery.swift): elsewhere the tile is empty and EOX shows through.
-  if (sat) add({ id: 'imagery-hd', type: 'raster', source: 'imagery-hd', minzoom: 13, paint: { 'raster-fade-duration': 150 } });
 
   // ---- roads ----
   const roadCol = (k) => (sat ? P.road : k === 'tertiary' ? P.secondary : P[k]);

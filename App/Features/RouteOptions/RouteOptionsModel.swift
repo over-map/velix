@@ -209,24 +209,6 @@ final class RouteOptionsModel {
                         line: line.map(DifferenceCopy.markup), selected: selected)
     }
 
-    /// WhyThisRoute "On your route": hazards of the chosen route, grouped by type, with streets and how many.
-    var hazardRows: [WhyThisRoute.Hazard] {
-        guard let a = chosen?.analysis else { return [] }
-        let order: [HazardType] = [.tram, .along, .cobbles, .steps, .gap, .lane, .dismount, .door, .descent, .climb].filter(\.listed)
-        return order.compactMap { type in
-            let hs = a.hazards.filter { $0.type == type }
-            guard !hs.isEmpty else { return nil }
-            var streets: [String] = []
-            for h in hs { if let s = h.street, !streets.contains(s) { streets.append(s) } }
-            let subtitle = streets.isEmpty ? "On your route" : streets.prefix(4).joined(separator: ", ")
-            let meters = hs.reduce(0) { $0 + $1.lengthM }
-            if [.cobbles, .along, .descent, .climb].contains(type), meters >= 10 {
-                return .init(type: type, subtitle: subtitle, count: nil, amount: DifferenceCopy.distance(meters))
-            }
-            return .init(type: type, subtitle: subtitle, count: hs.count)
-        }
-    }
-
     /// WhyThisRoute "Avoided": roads Fastest uses and Best doesn't.
     var avoidedRows: [WhyThisRoute.Avoided] {
         (options?.avoided ?? []).map { .init(name: $0.name, reason: $0.reason) }

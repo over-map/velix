@@ -90,10 +90,7 @@ enum HazardType: String, CaseIterable, Codable, Sendable {
     /// Kept as a set so a type can come back, and for the browse map (cobbles, steps, steep climbs, not built yet).
     static let onRoute: Set<HazardType> = []
 
-    /// Listed under Why this route → On your route (text, at planning). Not tram rails: riders see them.
-    var listed: Bool { self != .tram && self != .along }
-
-    /// HazardRow / hazard card title (design/tools/p5gen.js `HZ`).
+    /// Hazard card title (design/tools/p5gen.js `HZ`).
     var title: String {
         switch self {
         case .tram: "Tram rails crossing"

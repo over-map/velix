@@ -197,10 +197,4 @@ struct SpokenLabelTests {
         #expect(ComfortMixBar.spokenSummary([.quiet: 0.4, .painted: 0.35, .cobbles: 0.25]) == "Quiet streets and painted lanes.")
         #expect(ComfortMixBar.spokenSummary([:]) == nil)
     }
-
-    @Test func aHazardRowCountsAndNamesThePlaces() {
-        let h = WhyThisRoute.Hazard(type: .tram, subtitle: "Piazza Oberdan, Via Melzo", count: 4)
-        #expect(h.spoken == "Tram rails crossing, 4 on your route: Piazza Oberdan, Via Melzo")
-        #expect(WhyThisRoute.Hazard(type: .cobbles, subtitle: "Via Pascoli", amount: "70 m").spoken == "Cobbles, 70 metres: Via Pascoli")
-    }
 }

@@ -746,6 +746,23 @@
    }
   },
   {
+   "id": "imagery",
+   "type": "raster",
+   "source": "imagery",
+   "paint": {
+    "raster-fade-duration": 150
+   }
+  },
+  {
+   "id": "imagery-hd",
+   "type": "raster",
+   "source": "imagery-hd",
+   "minzoom": 13,
+   "paint": {
+    "raster-fade-duration": 150
+   }
+  },
+  {
    "id": "boundary-country-band",
    "type": "line",
    "source": "omt",
@@ -1089,23 +1106,6 @@
       2
      ]
     ]
-   }
-  },
-  {
-   "id": "imagery",
-   "type": "raster",
-   "source": "imagery",
-   "paint": {
-    "raster-fade-duration": 150
-   }
-  },
-  {
-   "id": "imagery-hd",
-   "type": "raster",
-   "source": "imagery-hd",
-   "minzoom": 13,
-   "paint": {
-    "raster-fade-duration": 150
    }
   },
   {
