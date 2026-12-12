@@ -68,7 +68,8 @@ struct RuleSetTests {
     @Test func cityDefaultsFollowTheDesign() {
         #expect(RuleSet.defaults(for: .city).active == [.noCobbles, .neverAlongTramRails, .noStepsOrGaps, .noWalking])
         #expect(RuleSet.defaults(for: .cargo).active.count == 6)
-        #expect(RuleSet.defaults(for: .gravel).active == [.neverAlongTramRails, .noWalking])
+        #expect(RuleSet.defaults(for: .gravel).active == [.noWalking])
+        #expect(RuleSet.defaults(for: .mtb).active == [.noWalking])
     }
 
     @Test func litStreetsOnlyComesLast() {

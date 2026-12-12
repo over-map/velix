@@ -50,8 +50,9 @@ enum RideType: String, CaseIterable, Codable, Sendable {
                      (.walkingStretches, false)]
         case .ebike: [(.noCobbles, false), (.neverAlongTramRails, true), (.bikeLanesOnly, false)]
         case .road: [(.pavedOnly, true), (.noCobbles, true), (.bikeLanesOnly, false)]  // rides outside the city: no tram rails rule
-        case .gravel: [(.neverAlongTramRails, true), (.maxGrade6, false)]
-        case .mtb: [(.neverAlongTramRails, true), (.maxGrade6, false)]
+        // Off-road types: no tram rails rule (Filippo, 12 Dec: they ride outside the city, as Road does).
+        case .gravel: [(.maxGrade6, false)]
+        case .mtb: [(.maxGrade6, false)]
         case .cargo: [(.noCobbles, true), (.neverAlongTramRails, true), (.bikeLanesOnly, true), (.maxGrade6, true),
                       (.noStepsOrGaps, true)]
         }

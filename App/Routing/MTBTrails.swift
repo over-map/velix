@@ -1,0 +1,122 @@
+import Foundation
+
+/// A signed MTB route (OSM `route=mtb`) as the planner uses it: the pieces to match against, and the chained line
+/// to lay vias along.
+struct TrailLine: Sendable, Equatable {
+    var pieces: [[LatLon]]
+    var line: [LatLon]
+}
+
+/// Where the planner finds signed MTB routes (the pack's `routes.sqlite`). Optional: without it MTB plans as before.
+protocol TrailSource: Sendable {
+    /// Signed MTB routes meeting the box (minLat, minLon, maxLat, maxLon), nearest to `center` first.
+    func mtbTrails(in box: (Double, Double, Double, Double), near center: LatLon, limit: Int) -> [TrailLine]
+}
+
+extension RouteStore: TrailSource {
+    func mtbTrails(in box: (Double, Double, Double, Double), near center: LatLon, limit: Int) -> [TrailLine] {
+        routes(in: box, near: center, filter: .mtb, limit: limit).map { TrailLine(pieces: $0.pieces, line: $0.line) }
+    }
+}
+
+/// MTB's "panoramic" measure (Filippo, 12 Dec): metres of a route on signed MTB trails. A route stretch counts when
+/// its midpoint lies within ``near`` metres of a trail (trails are densified every ``step`` metres and bucketed on a
+/// small grid, so a lookup is a handful of distance checks).
+struct MTBTrails: Sendable {
+    static let near = 18.0
+    static let step = 8.0
+    /// Grid cell, degrees (≈ 22 m of latitude): a point within ``near`` lies in its own or a neighbouring cell.
+    static let cell = 0.0002
+
+    let lines: [TrailLine]
+    private var grid: [Key: [LatLon]] = [:]
+
+    private struct Key: Hashable { let x: Int, y: Int }
+
+    init(_ lines: [TrailLine]) {
+        self.lines = lines
+        for line in lines {
+            for piece in line.pieces { for p in Self.densified(piece) { grid[Self.key(p), default: []].append(p) } }
+        }
+    }
+
+    var isEmpty: Bool { grid.isEmpty }
+
+    /// Metres of `shape` on a trail.
+    func meters(along shape: [LatLon]) -> Double {
+        guard !grid.isEmpty, shape.count > 1 else { return 0 }
+        var total = 0.0
+        for (a, b) in zip(shape, shape.dropFirst()) {
+            let d = Geo.distance(a, b)
+            guard d > 0 else { continue }
+            // Long segments are checked at several points so a trail crossing one doesn't count it whole.
+            let n = max(1, Int((d / Self.step).rounded(.up)))
+            for i in 0..<n {
+                let t = (Double(i) + 0.5) / Double(n)
+                if isNear(LatLon(lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t)) { total += d / Double(n) }
+            }
+        }
+        return total
+    }
+
+    func isNear(_ p: LatLon) -> Bool {
+        let k = Self.key(p)
+        for dx in -1...1 {
+            for dy in -1...1 where grid[Key(x: k.x + dx, y: k.y + dy)]?.contains(where: { Geo.distance($0, p) <= Self.near }) == true {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func key(_ p: LatLon) -> Key { Key(x: Int((p.lon / cell).rounded(.down)), y: Int((p.lat / cell).rounded(.down))) }
+
+    static func densified(_ piece: [LatLon]) -> [LatLon] {
+        guard let first = piece.first else { return [] }
+        var out = [first]
+        for (a, b) in zip(piece, piece.dropFirst()) {
+            let n = max(1, Int((Geo.distance(a, b) / step).rounded(.up)))
+            for i in 1...n {
+                let t = Double(i) / Double(n)
+                out.append(LatLon(lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t))
+            }
+        }
+        return out
+    }
+
+    /// Vias that make Valhalla follow `line` from the point nearest `origin` to the point nearest `destination`:
+    /// the entry, points every ``viaSpacing`` metres, and the exit (at most ``maxVias``). Empty when the trail
+    /// stretch between them is shorter than ``minStretch``.
+    static let viaSpacing = 1500.0
+    static let maxVias = 5
+    static let minStretch = 1000.0
+    /// A line whose ends are this close is a loop.
+    static let loopGap = 300.0
+
+    static func vias(along line: [LatLon], from origin: LatLon, to destination: LatLon) -> [LatLon] {
+        guard line.count > 1 else { return [] }
+        let i = line.indices.min { Geo.distance(line[$0], origin) < Geo.distance(line[$1], origin) }!
+        let j = line.indices.min { Geo.distance(line[$0], destination) < Geo.distance(line[$1], destination) }!
+        var stretch = i <= j ? Array(line[i...j]) : Array(line[j...i].reversed())
+        // A loop (GruBrìa rings): the other way round may be shorter.
+        if Geo.distance(line.first!, line.last!) <= loopGap {
+            let around = i <= j ? Array(line[...i].reversed()) + Array(line[j...].reversed())
+                                : Array(line[i...]) + Array(line[...j])
+            if Geo.length(around) < Geo.length(stretch) { stretch = around }
+        }
+        let length = Geo.length(stretch)
+        guard length >= minStretch else { return [] }
+        var out = [stretch[0]]
+        var since = 0.0
+        for (a, b) in zip(stretch, stretch.dropFirst()) {
+            since += Geo.distance(a, b)
+            if since >= viaSpacing { out.append(b); since = 0 }
+        }
+        if out.last != stretch.last { out.append(stretch.last!) }
+        guard out.count > maxVias else { return out }
+        // Too many: keep the ends and evenly spaced ones between.
+        let inner = Array(out.dropFirst().dropLast())
+        let keep = (1...(maxVias - 2)).map { inner[$0 * inner.count / (maxVias - 1)] }
+        return [out.first!] + keep + [out.last!]
+    }
+}

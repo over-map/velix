@@ -169,6 +169,8 @@ struct RouteAnalysis: Equatable, Sendable {
     var bigCobbleMeters: Double = 0
     /// Changes of direction over 45° at junctions (``RouteAnalyzer/turns(shape:edges:along:)``).
     var turns: Int = 0
+    /// MTB only: metres on signed MTB trails (``MTBTrails``; set by the planner, 0 for the other types).
+    var trailMeters: Double = 0
 
     func meters(_ category: MixCategory) -> Double { mix[category] ?? 0 }
     func hazardMeters(_ type: HazardType) -> Double {
