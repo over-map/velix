@@ -284,6 +284,8 @@ struct RoutePlanner: Sendable {
     /// its points used up the request's budget and pushed the route onto cobbles and rails (golden trips 6 and 8,
     /// 25 Nov). `choose` still prefers less of it.
     static func roundTargets(_ violations: [RuleViolation], rules: RuleSet) -> [RuleViolation] {
+        // Off-road only would leave out every road link: it weighs in `score`, and MTB's off-road costing covers it.
+        let violations = violations.filter { $0.rule != .offRoadOnly }
         guard rules.rideType == .cargo else { return violations }
         return violations.filter { $0.rule != .bikeLanesOnly || $0.meters > RuleChecker.bikeLanesTolerance }
     }
@@ -370,12 +372,24 @@ struct RoutePlanner: Sendable {
     /// City: what a second of riding time is worth within the cap (a minute = 12, under a light).
     static let cityTimeWeight = 0.2
 
-    /// MTB: seconds of riding a metre off-road is worth (1 km of trail ≈ a 10-min detour, within the +50 % cap).
+    /// MTB: seconds of riding a metre off-road is worth (1 km of trail ≈ a 10-min detour). MTB has no time cap
+    /// (Filippo, 12 Dec): these weights alone trade the route against time.
     static let offRoadCredit = 0.6
     /// MTB: seconds a metre on a signed MTB trail is worth, on top of ``offRoadCredit`` ("panoramic", 12 Dec).
     static let trailCredit = 0.4
+    /// MTB: seconds a metre shared with cars costs ("no cars", 12 Dec; 1 km of road ≈ 5 min). With
+    /// ``offRoadCredit``, moving 1 km from a road onto a trail is worth a 15-min detour.
+    static let carWeight = 0.3
     /// Uses that count as off-road for MTB, paved or not (paved cycleways and footways don't).
     static let offRoadUses: Set<String> = ["path", "mountain_bike", "track", "bridleway"]
+    /// Car-free uses that aren't off-road: paved cycleways, footways, pedestrian streets, steps.
+    static let carFreeUses: Set<String> = ["cycleway", "footway", "sidewalk", "pedestrian", "steps"]
+
+    /// MTB: metres shared with cars (neither off-road nor on a car-free way).
+    static func carMeters(_ a: RouteAnalysis) -> Double {
+        a.edges.filter { !$0.unpaved && !offRoadUses.contains($0.use) && !carFreeUses.contains($0.use) }
+            .reduce(0) { $0 + $1.lengthKm * 1000 }
+    }
 
     /// MTB: metres unpaved or on paths and tracks.
     static func offRoadMeters(_ a: RouteAnalysis) -> Double {
@@ -383,13 +397,13 @@ struct RoutePlanner: Sendable {
     }
 
     /// What `choose` minimises. City: its criteria (`comfort`), the other active rules' penalties, and a little time.
-    /// MTB: time and penalties, less credit for off-road and signed-trail metres.
+    /// MTB: time and penalties, less credit for off-road and signed-trail metres, plus metres shared with cars.
     /// Other ride types: time plus the rules' penalties (seconds per metre that breaks a rule).
     static func score(seconds: Double, analysis a: RouteAnalysis, rules: RuleSet) -> Double {
         guard rules.rideType == .city else {
             let base = seconds + RuleChecker.violations(of: rules.active, in: a).reduce(0) { $0 + weight($1.rule) * $1.meters }
             guard rules.rideType == .mtb else { return base }
-            return base - offRoadMeters(a) * offRoadCredit - a.trailMeters * trailCredit
+            return base - offRoadMeters(a) * offRoadCredit - a.trailMeters * trailCredit + carMeters(a) * carWeight
         }
         // Cobbles and rails are City's own criteria (counted in `comfort` whether or not their rule is on).
         let others = RuleChecker.violations(of: rules.active.filter { $0 != .noCobbles && $0 != .neverAlongTramRails }, in: a)
@@ -418,6 +432,8 @@ struct RoutePlanner: Sendable {
     /// trip's length).
     static let trailMargin = 2000.0
     static let maxTrails = 2
+    /// A signed-trail candidate's straight-line path may be at most this many times Fastest's length.
+    static let maxTrailDetour = 2.5
 
     private func mtbTrails(from origin: LatLon, to destination: LatLon) -> MTBTrails? {
         guard let trails else { return nil }
@@ -431,8 +447,8 @@ struct RoutePlanner: Sendable {
     }
 
     /// MTB's extra candidates: the Best costing with roads avoided as far as Valhalla goes, and one through the nearest
-    /// signed trail (vias along it) whose straight-line detour fits the time cap; the next nearest only if that one
-    /// came out too slow.
+    /// signed trail (vias along it) whose straight-line path is at most ``maxTrailDetour`` times Fastest's length;
+    /// the next nearest only if that one can't be used.
     private func mtbCandidates(profile: RideProfile, from origin: LatLon, to destination: LatLon, heading: Double?,
                                trails: MTBTrails?, fastest: RouteOption?, phase: String) async throws -> [RouteOption] {
         var out: [RouteOption] = []
@@ -445,21 +461,18 @@ struct RoutePlanner: Sendable {
             out.append(c)
         }
         let direct = Geo.distance(origin, destination)
-        let cap = 1 + (RideType.mtb.bestTimeCap ?? 0.5)
         for line in trails?.lines ?? [] {
             let vias = MTBTrails.vias(along: line.line, from: origin, to: destination)
             guard !vias.isEmpty else { continue }
             let path = [origin] + vias + [destination]
             let crow = zip(path, path.dropFirst()).reduce(0) { $0 + Geo.distance($1.0, $1.1) }
-            // Roads wind more than the straight line; a trail detour past the cap won't be chosen, so skip the request.
-            if let fastest, crow > fastest.meters * cap { continue }
-            if fastest == nil, crow > direct * 1.4 * cap { continue }
+            // Not a time limit: a sanity bound so a ring trail doesn't send a 4 km trip round 20 km of it.
+            if let fastest, crow > fastest.meters * Self.maxTrailDetour { continue }
+            if fastest == nil, crow > direct * 1.4 * Self.maxTrailDetour { continue }
             if let c = try await compute(profile.best, from: origin, to: destination, heading: heading, exclusions: [],
                                          vias: vias, phase: phase + "trail") {
                 out.append(c)
-                // Planning time: the next trail only when this one came out past the cap (golden trip 8: the nearest
-                // ring is too long a detour, the next one fits).
-                if let fastest, c.seconds <= Self.bestLimit(fastestSeconds: fastest.seconds, cap: cap - 1) { break }
+                break  // planning time: one trail route per plan
             }
         }
         return out
@@ -492,6 +505,7 @@ struct RoutePlanner: Sendable {
         case .noStepsOrGaps: 3.0
         case .pavedOnly: 1.2
         case .maxGrade6: 2.0
+        case .offRoadOnly: 1.0  // on top of MTB's own off-road credit: a road km ≈ a 17-min detour more
         case .bikeLanesOnly: 0.5
         case .litStreetsOnly: 0.7
         case .noWalking: 3.0

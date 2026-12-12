@@ -103,10 +103,11 @@ struct RouteChoiceTests {
         #expect(RoutePlanner.cityTimeWeight * 60 < RoutePlanner.lightWeight)
     }
 
-    @Test func everyBestButCargoIsCappedAgainstFastest() {
-        // Filippo, 8 Dec: no long Best detours for any ride type. Off-road types get more room.
+    @Test func everyBestButCargoAndMTBIsCappedAgainstFastest() {
+        // Filippo, 8 Dec: no long Best detours for any ride type; Gravel gets more room. 12 Dec: none for MTB, whose
+        // route matters more than the time.
         let limits = RideType.allCases.map { t in t.bestTimeCap.map { RoutePlanner.bestLimit(fastestSeconds: 600, cap: $0) } }
-        #expect(limits == [721, 721, 721, 811, 901, nil])
+        #expect(limits == [721, 721, 721, 811, nil, nil])
     }
 
     @Test func cityBestIsAtMostAFifthSlowerThanFastest() {
@@ -134,7 +135,8 @@ struct RouteChoiceTests {
     @Test func otherRideTypesScoreTimeAndRulesOnly() {
         let zig = legsRoute((0 ..< 10).map { (($0 % 2 == 0) ? 0 : 90, 200) })
         let a = RouteAnalyzer.analyze(shape: zig.shape, edges: zig.edges, hazards: FakeHazards())
-        for type in RideType.allCases where type != .city {
+        // City and MTB (off-road, trails and cars, 12 Dec) weigh more than time and rules.
+        for type in RideType.allCases where type != .city && type != .mtb {
             #expect(RoutePlanner.score(seconds: 600, analysis: a, rules: .defaults(for: type)) == 600)
         }
     }

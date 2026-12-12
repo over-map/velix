@@ -29,14 +29,14 @@ enum RideType: String, CaseIterable, Codable, Sendable {
     }
 
     /// How much slower than Fastest this type's Best may be (Filippo, 26 Nov for City; 8 Dec for the others).
-    /// Off-road types seek unpaved ways on purpose, so they get more room. Cargo / kids has none: it already takes
-    /// the quickest route that meets its hard rules.
+    /// Gravel seeks unpaved ways on purpose, so it gets more room. None for Cargo / kids (it already takes the quickest
+    /// route that meets its hard rules) and MTB (Filippo, 12 Dec: "on MTB I care more about the route than the
+    /// time"; `RoutePlanner.score` weighs its off-road, trails and cars against time instead).
     var bestTimeCap: Double? {
         switch self {
         case .city, .ebike, .road: 0.20
         case .gravel: 0.35
-        case .mtb: 0.50
-        case .cargo: nil
+        case .mtb, .cargo: nil
         }
     }
 
@@ -50,9 +50,11 @@ enum RideType: String, CaseIterable, Codable, Sendable {
                      (.walkingStretches, false)]
         case .ebike: [(.noCobbles, false), (.neverAlongTramRails, true), (.bikeLanesOnly, false)]
         case .road: [(.pavedOnly, true), (.noCobbles, true), (.bikeLanesOnly, false)]  // rides outside the city: no tram rails rule
-        // Off-road types: no tram rails rule (Filippo, 12 Dec: they ride outside the city, as Road does).
-        case .gravel: [(.maxGrade6, false)]
-        case .mtb: [(.maxGrade6, false)]
+        // Off-road types: no tram rails rule (Filippo, 12 Dec: they ride outside the city, as Road does). Gravel gets
+        // Road's Bike lanes only (car-free paved stretches), MTB Off-road only: Gravel riders don't seek off-road at
+        // any cost, MTB riders do.
+        case .gravel: [(.bikeLanesOnly, false), (.maxGrade6, false)]
+        case .mtb: [(.offRoadOnly, false), (.maxGrade6, false)]
         case .cargo: [(.noCobbles, true), (.neverAlongTramRails, true), (.bikeLanesOnly, true), (.maxGrade6, true),
                       (.noStepsOrGaps, true)]
         }
@@ -63,6 +65,8 @@ enum Rule: String, CaseIterable, Codable, Sendable {
     case noCobbles, neverAlongTramRails, bikeLanesOnly, noStepsOrGaps, pavedOnly, maxGrade6, litStreetsOnly
     /// City only, off by default (Filippo, 20 Oct): a permission, not a restriction. Off, ``noWalking`` is enforced.
     case walkingStretches
+    /// MTB only, off by default (Filippo, 12 Dec): paths, tracks and unpaved ways, as far as they go.
+    case offRoadOnly
     /// Enforced unless the ride type's "Allow walking stretches" is on (every type but City: always).
     case noWalking
 
@@ -74,6 +78,7 @@ enum Rule: String, CaseIterable, Codable, Sendable {
         case .noStepsOrGaps: "No steps or narrow gaps"
         case .pavedOnly: "Paved roads only"
         case .maxGrade6: "Max grade 6%"
+        case .offRoadOnly: "Off-road only"
         case .litStreetsOnly: "Lit streets only"
         case .walkingStretches: "Allow walking stretches"
         case .noWalking: "No walking stretches"
