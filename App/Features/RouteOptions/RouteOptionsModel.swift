@@ -261,6 +261,7 @@ final class RouteOptionsModel {
         case .noStepsOrGaps: "Every way to \(destination) has steps or a narrow gap."
         case .pavedOnly: "Every way to \(destination) has unpaved stretches."
         case .maxGrade6: "Every way to \(destination) climbs more than 6%."
+        case .offRoadOnly: "Every way to \(destination) has stretches on roads."
         case .bikeLanesOnly: "Every way to \(destination) leaves the bike lanes."
         case .litStreetsOnly: "Every way to \(destination) uses unlit paths."
         case .noWalking, .walkingStretches: "Every way to \(destination) has a stretch where you push the bike."

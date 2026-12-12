@@ -19,6 +19,7 @@ enum DifferenceCopy {
         case climb(Double)
         case moreOffRoad(Double)
         case parkPath(Double)
+        case mtbTrail(Double)
 
         var text: String {
             switch self {
@@ -30,6 +31,7 @@ enum DifferenceCopy {
             case let .climb(m): "\(Int(m.rounded())) m of climbing"
             case let .moreOffRoad(m): "\(DifferenceCopy.distance(m)) more off-road"
             case let .parkPath(m): "\(DifferenceCopy.distance(m)) of park path"
+            case let .mtbTrail(m): "\(DifferenceCopy.distance(m)) on signed MTB trails"
             }
         }
     }
@@ -42,7 +44,8 @@ enum DifferenceCopy {
     static func avoidedReasons(best: RouteAnalysis, fastest: RouteAnalysis, rideType: RideType) -> [Reason] {
         var out: [Reason] = []
         let alongExtra = fastest.hazardMeters(.along) - best.hazardMeters(.along)
-        if alongExtra >= 30 {
+        // Off-road types have no tram rails rule (12 Dec): rails aren't a reason for them.
+        if alongExtra >= 30, !rideType.seeksUnpaved {
             let street = fastest.hazards.filter { $0.type == .along }.max { $0.lengthM < $1.lengthM }?.street
             out.append(.railsAlong(street))
         }
@@ -66,6 +69,9 @@ enum DifferenceCopy {
         var out: [Reason] = []
         let offRoad = best.meters(.unpaved) - fastest.meters(.unpaved)
         if offRoad >= 300 { out.append(.moreOffRoad(offRoad)) }
+        // MTB only (trailMeters is 0 for the other types): the "panoramic" part, 12 Dec. New copy, Filippo's OK pending.
+        let trail = best.trailMeters - fastest.trailMeters
+        if trail >= 500 { out.append(.mtbTrail(trail)) }
         let park = best.pathMeters - fastest.pathMeters
         if park >= 300 { out.append(.parkPath(park)) }
         return out

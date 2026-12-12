@@ -1,0 +1,125 @@
+import Foundation
+import Testing
+@testable import Velix
+
+/// MTB's Best (Filippo, 12 Dec): no tram-rails rule, no time cap; the most off-road, signed trail and car-free riding.
+struct MTBTrailsTests {
+    /// A straight line east from `start`, `meters` long, sampled every 10 m.
+    private func east(from start: LatLon, meters: Double) -> [LatLon] {
+        let perMeter = 1 / (111_000 * cos(start.lat * .pi / 180))
+        return stride(from: 0.0, through: meters, by: 10).map { LatLon(lat: start.lat, lon: start.lon + $0 * perMeter) }
+    }
+
+    private let start = LatLon(lat: 45.55, lon: 9.10)
+
+    @Test func countsOnlyTheStretchAlongATrail() {
+        let trail = east(from: start, meters: 1000)
+        let trails = MTBTrails([TrailLine(pieces: [trail], line: trail)])
+        // A route along the trail, 10 m to its side, then 1 km further on where there is none.
+        let route = east(from: LatLon(lat: start.lat + 10 / 111_000.0, lon: start.lon), meters: 2000)
+        let m = trails.meters(along: route)
+        #expect(abs(m - 1000) < 30)
+    }
+
+    @Test func aParallelRoadFarAwayDoesNotCount() {
+        let trail = east(from: start, meters: 1000)
+        let trails = MTBTrails([TrailLine(pieces: [trail], line: trail)])
+        let route = east(from: LatLon(lat: start.lat + 60 / 111_000.0, lon: start.lon), meters: 1000)
+        #expect(trails.meters(along: route) == 0)
+    }
+
+    @Test func viasFollowTheTrailFromNearestToNearest() {
+        let trail = east(from: start, meters: 6000)
+        let origin = LatLon(lat: start.lat - 0.005, lon: start.lon)
+        let destination = LatLon(lat: start.lat - 0.005, lon: trail.last!.lon)
+        let vias = MTBTrails.vias(along: trail, from: origin, to: destination)
+        #expect(vias.first == trail.first)
+        #expect(vias.last == trail.last)
+        #expect(vias.count <= MTBTrails.maxVias)
+        #expect(vias.count >= 3)
+        // A trail stretch too short to be worth it gives nothing.
+        #expect(MTBTrails.vias(along: Array(trail.prefix(50)), from: origin, to: origin).isEmpty)
+    }
+
+    @Test func aLoopGoesTheShorterWayRound() {
+        // A 1.5 km square, anticlockwise from its south-west corner: east, north, west, south.
+        let k = 1500.0, dLat = k / 111_000, dLon = k / (111_000 * cos(start.lat * .pi / 180))
+        let corners = [start, LatLon(lat: start.lat, lon: start.lon + dLon), LatLon(lat: start.lat + dLat, lon: start.lon + dLon),
+                       LatLon(lat: start.lat + dLat, lon: start.lon), LatLon(lat: start.lat + 0.00001, lon: start.lon)]
+        let loop = zip(corners, corners.dropFirst()).flatMap { MTBTrails.densified([$0.0, $0.1]).dropLast() } + [corners.last!]
+        // From just south of the start to just west of the north-west corner: the west side (1.5 km), not 4.5 km round.
+        let vias = MTBTrails.vias(along: loop, from: LatLon(lat: start.lat - 0.001, lon: start.lon),
+                                  to: LatLon(lat: start.lat + dLat, lon: start.lon - 0.001))
+        #expect(!vias.isEmpty)
+        #expect(Geo.length(vias) < 2000)
+    }
+
+    @Test func theRouteOutweighsTheTime() {
+        let rules = RuleSet.defaults(for: .mtb)
+        var road = RouteAnalysis()
+        road.edges = [RouteEdge(wayId: 1, lengthKm: 5)]
+        var trail = RouteAnalysis()
+        trail.edges = [RouteEdge(wayId: 2, lengthKm: 2, use: "track", unpaved: true), RouteEdge(wayId: 3, lengthKm: 3)]
+        #expect(RoutePlanner.offRoadMeters(trail) == 2000)
+        #expect(RoutePlanner.carMeters(road) == 5000)
+        #expect(RoutePlanner.carMeters(trail) == 3000)
+        // Moving 2 km off the road onto a trail is worth a 30-min detour (0.6 + 0.3 s a metre), no time cap.
+        #expect(RoutePlanner.score(seconds: 1800 + 1700, analysis: trail, rules: rules)
+                < RoutePlanner.score(seconds: 1800, analysis: road, rules: rules))
+        #expect(RoutePlanner.score(seconds: 1800 + 1900, analysis: trail, rules: rules)
+                > RoutePlanner.score(seconds: 1800, analysis: road, rules: rules))
+        // A signed trail adds 0.4 s a metre.
+        var signed = trail
+        signed.trailMeters = 2000
+        #expect(RoutePlanner.score(seconds: 1800 + 2500, analysis: signed, rules: rules)
+                < RoutePlanner.score(seconds: 1800, analysis: road, rules: rules))
+        // A paved cycleway is car-free but not off-road; other types ignore all three.
+        var cycleway = RouteAnalysis()
+        cycleway.edges = [RouteEdge(wayId: 4, lengthKm: 2, use: "cycleway")]
+        #expect(RoutePlanner.offRoadMeters(cycleway) == 0)
+        #expect(RoutePlanner.carMeters(cycleway) == 0)
+        #expect(RoutePlanner.score(seconds: 100, analysis: signed, rules: .defaults(for: .gravel)) == 100)
+        #expect(RideType.mtb.bestTimeCap == nil)
+    }
+
+    @Test func offRoadTypesHaveNoTramRailsRule() {
+        #expect(!RideType.mtb.ruleDefaults.map(\.0).contains(.neverAlongTramRails))
+        #expect(!RideType.gravel.ruleDefaults.map(\.0).contains(.neverAlongTramRails))
+        #expect(RuleSet.defaults(for: .mtb).enabledCount == 0)
+        // Gravel gets Road's Bike lanes only, MTB Off-road only; both off by default.
+        #expect(RideType.gravel.ruleDefaults.map(\.0) == [.bikeLanesOnly, .maxGrade6])
+        #expect(RideType.mtb.ruleDefaults.map(\.0) == [.offRoadOnly, .maxGrade6])
+        #expect(Rule.offRoadOnly.title == "Off-road only")
+    }
+
+    @Test func offRoadOnlyCountsRoadsAndWeighsInTheScore() {
+        // 100 m of road at each end (the doorstep doesn't count), 2 km of track, 1 km of paved cycleway.
+        let p = { (m: Double) in LatLon(lat: 45.55, lon: 9.10 + m / (111_000 * cos(45.55 * .pi / 180))) }
+        var a = RouteAnalysis()
+        a.shape = [p(0), p(100), p(2100), p(3100), p(3200)]
+        a.lengthM = 3200
+        a.edges = [RouteEdge(wayId: 1, lengthKm: 0.1, beginShapeIndex: 0, endShapeIndex: 1),
+                   RouteEdge(wayId: 2, lengthKm: 2, use: "track", unpaved: true, beginShapeIndex: 1, endShapeIndex: 2),
+                   RouteEdge(wayId: 3, lengthKm: 1, use: "cycleway", beginShapeIndex: 2, endShapeIndex: 3),
+                   RouteEdge(wayId: 4, lengthKm: 0.1, beginShapeIndex: 3, endShapeIndex: 4)]
+        let v = RuleChecker.violation(of: .offRoadOnly, in: a)
+        #expect(v != nil && abs(v!.meters - 1200) < 1)
+        var on = RuleSet.defaults(for: .mtb)
+        on.enabled.insert(.offRoadOnly)
+        #expect(RoutePlanner.score(seconds: 600, analysis: a, rules: on)
+                > RoutePlanner.score(seconds: 600, analysis: a, rules: .defaults(for: .mtb)))
+        // Never a reason to re-plan or leave road links out.
+        #expect(RuleChecker.hardViolations([v!], rideType: .mtb).isEmpty)
+        #expect(RoutePlanner.roundTargets([v!], rules: on).isEmpty)
+    }
+
+    @Test func theDifferenceLineNamesSignedTrails() {
+        var best = RouteAnalysis(), fastest = RouteAnalysis()
+        best.trailMeters = 2400
+        let line = DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .mtb))
+        #expect(line == "+10 min · 2.4 km on signed MTB trails")
+        fastest.trailMeters = 2000
+        #expect(!DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .mtb))
+            .contains("signed"))
+    }
+}

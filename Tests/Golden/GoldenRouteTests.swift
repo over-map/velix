@@ -25,6 +25,7 @@ struct GoldenTrip: Sendable, CustomStringConvertible {
         .init(id: 9, name: "Bovisa → Parco Nord", from: .init(lat: 45.5020, lon: 9.1590), to: .init(lat: 45.5300, lon: 9.1960)),
         .init(id: 10, name: "Bergamo FS → Città Alta", from: .init(lat: 45.6905, lon: 9.6750), to: .init(lat: 45.7037, lon: 9.6625)),
         .init(id: 11, name: "Via Soave → Monza", from: .init(lat: 45.447767, lon: 9.1963936), to: .init(lat: 45.5845, lon: 9.2744)),
+        .init(id: 12, name: "Grugnotorto, east → west (GruBrìa GR6)", from: .init(lat: 45.5855, lon: 9.2090), to: .init(lat: 45.5858, lon: 9.1690)),
     ]
 }
 
@@ -53,7 +54,8 @@ enum GoldenPack {
         return Result {
             let engine = try ValhallaOnDeviceProvider(tileExtract: d.appending(path: "valhalla_tiles.tar"),
                                                       profile: RideProfile.load(.city).best)
-            return RoutePlanner(engine: engine, hazards: try HazardStore(path: d.appending(path: "hazards.sqlite")))
+            return RoutePlanner(engine: engine, hazards: try HazardStore(path: d.appending(path: "hazards.sqlite")),
+                                trails: try? RouteStore(path: d.appending(path: "routes.sqlite")))
         }
     }()
 
@@ -144,6 +146,7 @@ enum GoldenExpectations {
         case (10, .cargo, .maxGrade6): true          // Città Alta is steep
         case (10, .cargo, .noCobbles): true          // ... and cobbled (26 m left, with the 6% grade)
         case (10, .cargo, .bikeLanesOnly): true
+        case (12, .cargo, .bikeLanesOnly), (12, .cargo, .noStepsOrGaps): true  // Grugnotorto park: cycle barriers, lane-less links
         default: false
         }
     }
@@ -160,10 +163,19 @@ enum GoldenExpectations {
                     "Road Best on unpaved: \(Int(best.meters(.unpaved))) m")
         case .cargo:
             #expect(best.maxGrade <= 6 || best.edges.filter { $0.meters >= 30 }.allSatisfy { max($0.maxUpwardGrade, $0.maxDownwardGrade) <= 6 })
-        case .gravel, .mtb:
+        case .gravel:
             if trip == 7 || trip == 9 {
                 #expect(best.meters(.unpaved) + best.pathMeters >= fastest.meters(.unpaved) + fastest.pathMeters - 1,
                         "\(type) should go at least as off-road as Fastest")
+            }
+        case .mtb:
+            // Filippo, 12 Dec: MTB maximises off-road and signed MTB trails within its +50 %.
+            if trip == 7 || trip == 9 || trip == 12 {
+                #expect(RoutePlanner.offRoadMeters(best) >= RoutePlanner.offRoadMeters(fastest) - 1,
+                        "MTB Best off-road \(Int(RoutePlanner.offRoadMeters(best))) m < Fastest's")
+            }
+            if trip == 12 {
+                #expect(best.trailMeters >= 1000, "MTB Best on GR6: \(Int(best.trailMeters)) m")
             }
         default: break
         }
@@ -237,6 +249,11 @@ enum GoldenReport {
             summary["bestTurns"] = ba.turns
             summary["bestLights"] = ba.signalStops.count
             summary["bestBusyM"] = Int(ba.busyMeters)
+            // MTB's measures (12 Dec): off-road and signed-trail metres, Best and Fastest.
+            summary["bestOffRoadM"] = Int(RoutePlanner.offRoadMeters(ba))
+            summary["bestTrailM"] = Int(ba.trailMeters)
+            summary["fastestOffRoadM"] = Int(RoutePlanner.offRoadMeters(o.fastestAnalysis))
+            summary["fastestTrailM"] = Int(o.fastestAnalysis.trailMeters)
             summary["bestBigCobblesM"] = Int(ba.bigCobbleMeters)
             summary["bestOffLaneM"] = Int(RoutePlanner.offLaneMeters(ba))
             summary["bestRailsAlongM"] = Int(ba.hazardMeters(.along))

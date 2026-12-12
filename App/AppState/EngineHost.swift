@@ -8,6 +8,8 @@ final class EngineHost {
     private(set) var region: String?
     private var engine: ValhallaOnDeviceProvider?
     private var hazards: HazardStore?
+    /// Signed MTB routes for MTB's Best (the pack's routes.sqlite; nil without one).
+    private var trails: RouteStore?
     private var loading: Task<RoutePlanner, Error>?
     /// Where bike + train runs come from (Transitous; tests swap it).
     var transitSource: TransitSource = TransitousSource()
@@ -33,7 +35,7 @@ final class EngineHost {
 
     /// The planner, creating the engine on first use.
     func planner() async throws -> RoutePlanner {
-        if let engine, let hazards { return RoutePlanner(engine: engine, hazards: hazards) }
+        if let engine, let hazards { return RoutePlanner(engine: engine, hazards: hazards, trails: trails) }
         if let loading { return try await loading.value }
         guard let tiles = RegionPack.tileExtract, let hz = RegionPack.hazardStore else { throw Failure.noPack }
         region = RegionPack.active
@@ -43,9 +45,11 @@ final class EngineHost {
                 try ValhallaOnDeviceProvider(tileExtract: tiles, profile: profile)
             }.value
             let h = try HazardStore(path: hz)
+            let t = RegionPack.routes.flatMap { try? RouteStore(path: $0) }
             self.engine = e
             self.hazards = h
-            return RoutePlanner(engine: e, hazards: h)
+            self.trails = t
+            return RoutePlanner(engine: e, hazards: h, trails: t)
         }
         loading = task
         defer { loading = nil }
@@ -55,7 +59,7 @@ final class EngineHost {
     /// The planner, once loaded (a ride starts from planned options, so it is): reroutes plan with it (M7).
     var loadedPlanner: RoutePlanner? {
         guard let engine, let hazards else { return nil }
-        return RoutePlanner(engine: engine, hazards: hazards)
+        return RoutePlanner(engine: engine, hazards: hazards, trails: trails)
     }
 
     /// Bike + transit (M8; Transitous since M11 PR 4): the run source and the bike planner.
@@ -79,6 +83,7 @@ final class EngineHost {
         region = nil
         engine = nil
         hazards = nil
+        trails = nil
         city = nil
         loading?.cancel()
         loading = nil
