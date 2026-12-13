@@ -431,7 +431,8 @@ struct RoutePlanner: Sendable {
     /// Signed MTB routes this many metres or more around the trip's box are looked at (and at least a quarter of the
     /// trip's length).
     static let trailMargin = 2000.0
-    static let maxTrails = 2
+    /// Signed trails fetched around a trip (ranked by ``MTBTrails/coverage(of:from:to:)``; the first two usable are tried).
+    static let maxTrails = 6
     /// A signed-trail candidate's straight-line path may be at most this many times Fastest's length.
     static let maxTrailDetour = 2.5
 
@@ -446,9 +447,10 @@ struct RoutePlanner: Sendable {
         return found.isEmpty ? nil : found
     }
 
-    /// MTB's extra candidates: the Best costing with roads avoided as far as Valhalla goes, and one through the nearest
-    /// signed trail (vias along it) whose straight-line path is at most ``maxTrailDetour`` times Fastest's length;
-    /// the next nearest only if that one can't be used.
+    /// MTB's extra candidates: the Best costing with roads avoided as far as Valhalla goes, and one along the signed
+    /// trail that covers most of the trip (vias along it) whose straight-line path is at most ``maxTrailDetour`` times
+    /// Fastest's length; the next only if that one can't be used (13 Dec: the nearest small loop near Pavia won over
+    /// the Dorsale Sesto Calende–Pavia).
     private func mtbCandidates(profile: RideProfile, from origin: LatLon, to destination: LatLon, heading: Double?,
                                trails: MTBTrails?, fastest: RouteOption?, phase: String) async throws -> [RouteOption] {
         var out: [RouteOption] = []
@@ -461,7 +463,10 @@ struct RoutePlanner: Sendable {
             out.append(c)
         }
         let direct = Geo.distance(origin, destination)
-        for line in trails?.lines ?? [] {
+        let ranked = (trails?.lines ?? []).sorted {
+            MTBTrails.coverage(of: $0.line, from: origin, to: destination) > MTBTrails.coverage(of: $1.line, from: origin, to: destination)
+        }
+        for line in ranked {
             let vias = MTBTrails.vias(along: line.line, from: origin, to: destination)
             guard !vias.isEmpty else { continue }
             let path = [origin] + vias + [destination]

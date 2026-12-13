@@ -1,25 +1,26 @@
 import Foundation
 
-/// A signed MTB route (OSM `route=mtb`) as the planner uses it: the pieces to match against, and the chained line
+/// A signed trail as the planner uses it: an OSM `route=mtb`, or a cycle route at least half unpaved (what Routes →
+/// "Fits MTB" lists, e.g. the Dorsale Sesto Calende–Pavia; 13 Dec). The pieces to match against, and the chained line
 /// to lay vias along.
 struct TrailLine: Sendable, Equatable {
     var pieces: [[LatLon]]
     var line: [LatLon]
 }
 
-/// Where the planner finds signed MTB routes (the pack's `routes.sqlite`). Optional: without it MTB plans as before.
+/// Where the planner finds signed trails (the pack's `routes.sqlite`). Optional: without it MTB plans as before.
 protocol TrailSource: Sendable {
-    /// Signed MTB routes meeting the box (minLat, minLon, maxLat, maxLon), nearest to `center` first.
+    /// Signed trails meeting the box (minLat, minLon, maxLat, maxLon), nearest to `center` first.
     func mtbTrails(in box: (Double, Double, Double, Double), near center: LatLon, limit: Int) -> [TrailLine]
 }
 
 extension RouteStore: TrailSource {
     func mtbTrails(in box: (Double, Double, Double, Double), near center: LatLon, limit: Int) -> [TrailLine] {
-        routes(in: box, near: center, filter: .mtb, limit: limit).map { TrailLine(pieces: $0.pieces, line: $0.line) }
+        routes(in: box, near: center, filter: .fits(.mtb), limit: limit).map { TrailLine(pieces: $0.pieces, line: $0.line) }
     }
 }
 
-/// MTB's "panoramic" measure (Filippo, 12 Dec): metres of a route on signed MTB trails. A route stretch counts when
+/// MTB's "panoramic" measure (Filippo, 12 Dec): metres of a route on signed trails. A route stretch counts when
 /// its midpoint lies within ``near`` metres of a trail (trails are densified every ``step`` metres and bucketed on a
 /// small grid, so a lookup is a handful of distance checks).
 struct MTBTrails: Sendable {
@@ -88,24 +89,15 @@ struct MTBTrails: Sendable {
     /// the entry, points every ``viaSpacing`` metres, and the exit (at most ``maxVias``). Empty when the trail
     /// stretch between them is shorter than ``minStretch``.
     static let viaSpacing = 1500.0
-    static let maxVias = 5
+    /// Long trails (the Dorsale: 52 km from Pavia to Abbiategrasso) need many vias, or Valhalla cuts across between them.
+    static let maxVias = 20
     static let minStretch = 1000.0
     /// A line whose ends are this close is a loop.
     static let loopGap = 300.0
 
     static func vias(along line: [LatLon], from origin: LatLon, to destination: LatLon) -> [LatLon] {
-        guard line.count > 1 else { return [] }
-        let i = line.indices.min { Geo.distance(line[$0], origin) < Geo.distance(line[$1], origin) }!
-        let j = line.indices.min { Geo.distance(line[$0], destination) < Geo.distance(line[$1], destination) }!
-        var stretch = i <= j ? Array(line[i...j]) : Array(line[j...i].reversed())
-        // A loop (GruBrìa rings): the other way round may be shorter.
-        if Geo.distance(line.first!, line.last!) <= loopGap {
-            let around = i <= j ? Array(line[...i].reversed()) + Array(line[j...].reversed())
-                                : Array(line[i...]) + Array(line[...j])
-            if Geo.length(around) < Geo.length(stretch) { stretch = around }
-        }
-        let length = Geo.length(stretch)
-        guard length >= minStretch else { return [] }
+        let stretch = stretch(along: line, from: origin, to: destination)
+        guard Geo.length(stretch) >= minStretch else { return [] }
         var out = [stretch[0]]
         var since = 0.0
         for (a, b) in zip(stretch, stretch.dropFirst()) {
@@ -118,5 +110,28 @@ struct MTBTrails: Sendable {
         let inner = Array(out.dropFirst().dropLast())
         let keep = (1...(maxVias - 2)).map { inner[$0 * inner.count / (maxVias - 1)] }
         return [out.first!] + keep + [out.last!]
+    }
+
+    /// How much of the trip a trail can carry: its stretch between the points nearest the ends, less twice the
+    /// straight-line way to and from it (the planner tries the trail that covers most of the trip first).
+    static func coverage(of line: [LatLon], from origin: LatLon, to destination: LatLon) -> Double {
+        let s = stretch(along: line, from: origin, to: destination)
+        guard let first = s.first, let last = s.last else { return -.infinity }
+        return Geo.length(s) - 2 * (Geo.distance(origin, first) + Geo.distance(last, destination))
+    }
+
+    /// The trail from its point nearest `origin` to its point nearest `destination`, the shorter way round a loop.
+    static func stretch(along line: [LatLon], from origin: LatLon, to destination: LatLon) -> [LatLon] {
+        guard line.count > 1 else { return [] }
+        let i = line.indices.min { Geo.distance(line[$0], origin) < Geo.distance(line[$1], origin) }!
+        let j = line.indices.min { Geo.distance(line[$0], destination) < Geo.distance(line[$1], destination) }!
+        var stretch = i <= j ? Array(line[i...j]) : Array(line[j...i].reversed())
+        // A loop (GruBrìa rings): the other way round may be shorter.
+        if Geo.distance(line.first!, line.last!) <= loopGap {
+            let around = i <= j ? Array(line[...i].reversed()) + Array(line[j...].reversed())
+                                : Array(line[i...]) + Array(line[...j])
+            if Geo.length(around) < Geo.length(stretch) { stretch = around }
+        }
+        return stretch
     }
 }
