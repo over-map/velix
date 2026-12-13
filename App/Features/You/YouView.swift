@@ -27,6 +27,10 @@ struct YouView: View {
             .padding(EdgeInsets(top: 12, leading: CGFloat.velix.m, bottom: 110, trailing: CGFloat.velix.m))
         }
         .background(Color.velix.canvas)
+        // The rows scroll under a canvas band, not under the clock and the battery (13 Dec critique).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.velix.canvas.frame(height: 0).background(Color.velix.canvas.ignoresSafeArea(edges: .top))
+        }
         .sheet(isPresented: $showAbout) { AboutView(app: app) }
         .sheet(isPresented: $showHistory) {
             RideHistoryView(history: app.history) { ride in showHistory = false; open(ride, afterSheet: true) }

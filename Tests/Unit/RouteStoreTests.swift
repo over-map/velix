@@ -117,6 +117,18 @@ struct RoutesModelTests {
         return m
     }
 
+    /// Before its first search the Routes sheet shows placeholders, not "No routes that fit … in this area" (13 Dec).
+    @Test func noEmptyStateBeforeTheFirstSearch() {
+        let m = RoutesModel(rideType: .mtb, home: .init(center: RouteStoreTests.milan, name: "Milan"))
+        #expect(!m.searched)
+        #expect(m.emptyText == nil)
+        #expect(m.count == "")
+        m.load(store: { _ in nil }, inside: { _ in true })
+        #expect(m.searched)
+        #expect(m.emptyText?.title == "No routes that fit MTB in this area")
+        #expect(m.count == "0 fit MTB")
+    }
+
     @Test func filterKeysAndFocus() {
         let m = Self.model()
         #expect(m.results.map(\.id) == [1, 3])

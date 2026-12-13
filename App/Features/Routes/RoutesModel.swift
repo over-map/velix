@@ -31,6 +31,9 @@ final class RoutesModel {
     /// The map's centre after the rider moved it (S7e pill), or a searched place to look at.
     private(set) var moved: Area?
     private(set) var outside = false
+    /// A search has run: before it, the sheet shows placeholders, not "No routes in this area" (13 Dec critique: the
+    /// empty state flashed while the tab opened).
+    private(set) var searched = false
 
     /// The cycle routes of the region holding a point (each downloaded region has its own).
     private var storeAt: (LatLon) -> RouteStore? = { _ in nil }
@@ -69,6 +72,7 @@ final class RoutesModel {
         movedBeforeSelect = nil
         outside = !inside(a.center)
         all = outside ? [] : (storeAt(a.center)?.routes(in: Geo.bbox([a.center], padding: Self.radius), near: a.center, filter: .all, limit: 300) ?? [])
+        searched = true
         refilter()
     }
 
@@ -76,6 +80,7 @@ final class RoutesModel {
     func show(_ routes: [CycleRoute], area a: Area) {
         area = a
         all = routes
+        searched = true
         refilter()
     }
 
@@ -140,13 +145,14 @@ final class RoutesModel {
 
     /// "3 fit Gravel", "4 routes".
     var count: String {
+        guard searched else { return "" }
         if case let .fits(t) = filter { return "\(results.count) fit \(t.name)" }
         return results.count == 1 ? "1 route" : "\(results.count) routes"
     }
 
     /// S7f: "No MTB routes in this area" / "There are 2 other routes here."
     var emptyText: (title: String, message: String)? {
-        guard results.isEmpty, !outside else { return nil }
+        guard searched, results.isEmpty, !outside else { return nil }
         let what = filterIndex == 0 ? "routes that fit \(rideType.name)" : "\(Self.filterNames[filterIndex - 1]) routes"
         let others = all.count
         return ("No \(what) in this area",

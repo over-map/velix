@@ -97,6 +97,8 @@ struct RideTypeGrid: View {
             .overlay(alignment: .topTrailing) {
                 if isSelected { VelixIconView(.circleCheck, size: 22).foregroundStyle(Color.velix.ink).padding(10) }
             }
+            // The whole tile is the button, not only its text and glyph (an unselected tile's background is clear).
+            .contentShape(RoundedRectangle(cornerRadius: CGFloat.velix.radius.card))
         }
         .buttonStyle(VelixPressStyle())
         .accessibilityLabel("\(type.name). \(type.bestName).")

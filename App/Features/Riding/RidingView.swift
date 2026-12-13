@@ -349,7 +349,9 @@ struct RidingScreen: View {
                      route: state.map, camera: target,
                      insets: train ? trainInsets : trip ? (landscape ? sideInsets : Self.overviewInsets) : .zero,
                      fit: (trip || train) && state.ahead.count > 1 ? state.ahead : nil, motion: motion,
-                     riding: true, coveredBottom: train || landscape ? nil : etaBar, onUserPan: onPan)
+                     riding: true, coveredBottom: train || landscape ? nil : etaBar,
+                     attributionLeading: true, attributionIndent: landscape && !trip ? columnRight ?? Self.sideColumn : 0,
+                     onUserPan: onPan)
         } else {
             Color.velix.surface2
         }

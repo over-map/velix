@@ -48,6 +48,12 @@ struct VelixMap: UIViewRepresentable {
     /// How much of the map's bottom a panel covers, when it isn't `insets.bottom` (riding: the ETA bar): the ⓘ sits
     /// just above it.
     var coveredBottom: CGFloat?
+    /// The ⓘ goes in the bottom-left corner instead of the bottom-right, where controls sit (Ride: the Map button;
+    /// riding: the control stack), this much higher (Ride: above the ride-type chip) and this much further in
+    /// (landscape riding: past the cards' column).
+    var attributionLeading = false
+    var attributionLift: CGFloat = 0
+    var attributionIndent: CGFloat = 0
     /// The rider moved the map (S1b: the Recenter button appears).
     var onUserPan: () -> Void = {}
     /// Routes tab: a tap on a listed route's line (its relation id).
@@ -77,6 +83,8 @@ struct VelixMap: UIViewRepresentable {
         map.logoView.isHidden = true
         map.compassView.isHidden = true
         map.attributionButton.isHidden = !showsAttribution
+        // Velix ink, not the system blue (a credit, not an action).
+        map.attributionButton.tintColor = UIColor(Color.velix.ink2)
         // M10: the riding map draws at most 30 frames a second (MapLibre's low-power rate), for the battery; the rider chevron is SwiftUI and stays at 60. Other maps keep 60.
         if riding { map.preferredFramesPerSecond = .lowPower }
         context.coordinator.state = self
@@ -111,7 +119,10 @@ struct VelixMap: UIViewRepresentable {
         if old?.riding != riding { c.applyDetail(on: map) }
         if old?.style != style || old?.mode != mode { c.loadStyle(on: map) } else { c.applyStyleState(on: map) }
         if old?.camera != camera || old?.insets != insets || old?.fit != fit { c.applyCamera(on: map, animated: old != nil) }
-        else if old?.coveredBottom != coveredBottom { c.placeAttribution(on: map) }
+        else if old?.coveredBottom != coveredBottom || old?.attributionLeading != attributionLeading
+                    || old?.attributionLift != attributionLift || old?.attributionIndent != attributionIndent {
+            c.placeAttribution(on: map)
+        }
     }
 
     @MainActor
@@ -201,9 +212,12 @@ struct VelixMap: UIViewRepresentable {
         func placeAttribution(on map: MLNMapView) {
             let free = state?.insets ?? .zero
             let bottom = state?.coveredBottom ?? free.bottom
-            map.attributionButtonPosition = .bottomRight
-            map.attributionButtonMargins = CGPoint(x: Self.attributionMargin - (map.contentInset.right - free.right),
-                                                   y: Self.attributionMargin - (map.contentInset.bottom - bottom))
+            let leading = state?.attributionLeading ?? false
+            map.attributionButtonPosition = leading ? .bottomLeft : .bottomRight
+            let side = leading ? map.contentInset.left - free.left : map.contentInset.right - free.right
+            map.attributionButtonMargins = CGPoint(x: Self.attributionMargin + (state?.attributionIndent ?? 0) - side,
+                                                   y: Self.attributionMargin + (state?.attributionLift ?? 0)
+                                                       - (map.contentInset.bottom - bottom))
         }
 
         static let attributionMargin: CGFloat = 8
