@@ -108,6 +108,10 @@ struct RidingScreen: View {
     /// Measured: how much the on-train sheet and the ETA bar cover (the fit and the map's ⓘ follow them).
     @State private var trainCard: CGFloat?
     @State private var etaBar: CGFloat?
+    /// The control stack's screen frame, upright and on its side: the map's ⓘ sits just above it (Filippo, 14 Dec).
+    /// One per layout: while the phone turns, the layout going away reports its frame once more.
+    @State private var controlsUpright: CGRect?
+    @State private var controlsSide: CGRect?
     @State private var etaTop: CGFloat?
     /// Measured: the chip's bottom edge without a "Then" line (the map area left free starts there), and the screen's
     /// bottom edge (the riding screen's own, not the device's:
@@ -233,13 +237,17 @@ struct RidingScreen: View {
 
     /// The controls on the right edge, low (Filippo, 9 Dec: down by the thumb, as in Google Maps), and Recenter above
     /// them after a pan, so the stack itself never moves.
-    private var controls: some View {
+    private func controls(side: Bool) -> some View {
         VStack(alignment: .trailing, spacing: 12) {
             if camera.isPanned { RecenterButton(riding: true, action: onRecenter) }
             MapControlStack(voice: voice.control, view: camera.view, overview: camera.isOverview,
                             onVoice: onVoice, onView: onView, onOverview: onOverview)
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            if side { controlsSide = $0 } else { controlsUpright = $0 }
+        }
     }
+
 
     /// Layout A (Filippo, 9 Dec: map first): the turn chip across the top, the controls low on the right, the card
     /// and the ETA pill (the full width) at the bottom.
@@ -253,7 +261,7 @@ struct RidingScreen: View {
                     if bannerBottom == nil || chipIsPlainTurn { bannerBottom = $0 }
                 }
             Spacer(minLength: 0)
-            HStack { Spacer(minLength: 0); controls }
+            HStack { Spacer(minLength: 0); controls(side: false) }
             bottomCard
             eta(fill: true).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
                 etaTop = $0; etaBar = VelixMap.covered(fromTop: $0)
@@ -302,7 +310,7 @@ struct RidingScreen: View {
             bottomCard.frame(maxWidth: Self.column, alignment: .topLeading)
             Spacer(minLength: 0)
             // Low on the right edge, as upright.
-            VStack(spacing: 0) { Spacer(minLength: 0); controls }
+            VStack(spacing: 0) { Spacer(minLength: 0); controls(side: true) }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { controlsLeft = $0 }
         }
         .padding(margins)
@@ -349,8 +357,7 @@ struct RidingScreen: View {
                      route: state.map, camera: target,
                      insets: train ? trainInsets : trip ? (landscape ? sideInsets : Self.overviewInsets) : .zero,
                      fit: (trip || train) && state.ahead.count > 1 ? state.ahead : nil, motion: motion,
-                     riding: true, coveredBottom: train || landscape ? nil : etaBar,
-                     attributionLeading: true, attributionIndent: landscape && !trip ? columnRight ?? Self.sideColumn : 0,
+                     riding: true, coveredBottom: train || landscape ? nil : etaBar, attributionAbove: landscape ? controlsSide : controlsUpright,
                      onUserPan: onPan)
         } else {
             Color.velix.surface2

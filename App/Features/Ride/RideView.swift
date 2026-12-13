@@ -27,6 +27,8 @@ struct RideView: View {
     @State private var declined: Set<String> = []
     /// The rider closed "No routes here yet" (this session).
     @State private var uncoveredDismissed = false
+    /// Map and Recenter's screen frame: the map's ⓘ sits just above them (Filippo, 14 Dec).
+    @State private var controlsFrame: CGRect?
 
     /// Porta Venezia: the map's centre before the first fix when no region is installed (``AppModel/homeRegion``).
     static let milan = LatLon(lat: 45.4746, lon: 9.2050)
@@ -81,8 +83,7 @@ struct RideView: View {
             VelixMap(style: MapStyleKind(app.mapStyle), mode: MapMode(scheme, mapAppearance),
                      bikeLanes: app.bikeLanes, transitLines: app.transitLines, camera: camera,
                      userLocation: app.isOutsideRegion ? nil : app.location.coordinate, userHeading: app.location.heading,
-                     coveredBottom: tabBar, attributionLeading: true,
-                     attributionLift: CGFloat.velix.m + CGFloat.velix.touch.min, onUserPan: { following = false },
+                     coveredBottom: tabBar, attributionAbove: controlsFrame, onUserPan: { following = false },
                      onTapFeature: { app.show($0, remember: false) }, onRegionChange: { browsed = $0; browsedZoom = $1 })
         } else {
             Color.velix.surface2
@@ -182,6 +183,7 @@ struct RideView: View {
                 }
                 MapButton(active: sheet == .mapStyle) { sheet = .mapStyle }
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { controlsFrame = $0 }
         }
     }
 

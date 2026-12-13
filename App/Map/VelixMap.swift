@@ -48,12 +48,9 @@ struct VelixMap: UIViewRepresentable {
     /// How much of the map's bottom a panel covers, when it isn't `insets.bottom` (riding: the ETA bar): the ⓘ sits
     /// just above it.
     var coveredBottom: CGFloat?
-    /// The ⓘ goes in the bottom-left corner instead of the bottom-right, where controls sit (Ride: the Map button;
-    /// riding: the control stack), this much higher (Ride: above the ride-type chip) and this much further in
-    /// (landscape riding: past the cards' column).
-    var attributionLeading = false
-    var attributionLift: CGFloat = 0
-    var attributionIndent: CGFloat = 0
+    /// The screen frame of the controls on the map's right edge (Ride: Map and Recenter; riding: the control stack):
+    /// the ⓘ sits centred just above them, always on the right (Filippo, 14 Dec), instead of under them.
+    var attributionAbove: CGRect?
     /// The rider moved the map (S1b: the Recenter button appears).
     var onUserPan: () -> Void = {}
     /// Routes tab: a tap on a listed route's line (its relation id).
@@ -77,6 +74,10 @@ struct VelixMap: UIViewRepresentable {
         // The camera is worked out from the view's size: set it again once the view first has one (a riding map
         // opened at z≈5 and glided in, Filippo 7 Nov).
         map.onFirstSize = { [weak coordinator = context.coordinator] map in coordinator?.applyCamera(on: map, animated: false) }
+        map.onResize = { [weak coordinator = context.coordinator] map in
+            // After this layout pass: MapLibre lays its ornaments out in it.
+            DispatchQueue.main.async { coordinator?.placeAttribution(on: map) }
+        }
         // P8: map lines aren't focusable; route cards, hazard rows and route keys are their accessible twins.
         map.accessibilityElementsHidden = true
         map.delegate = context.coordinator
@@ -119,10 +120,7 @@ struct VelixMap: UIViewRepresentable {
         if old?.riding != riding { c.applyDetail(on: map) }
         if old?.style != style || old?.mode != mode { c.loadStyle(on: map) } else { c.applyStyleState(on: map) }
         if old?.camera != camera || old?.insets != insets || old?.fit != fit { c.applyCamera(on: map, animated: old != nil) }
-        else if old?.coveredBottom != coveredBottom || old?.attributionLeading != attributionLeading
-                    || old?.attributionLift != attributionLift || old?.attributionIndent != attributionIndent {
-            c.placeAttribution(on: map)
-        }
+        else if old?.coveredBottom != coveredBottom || old?.attributionAbove != attributionAbove { c.placeAttribution(on: map) }
     }
 
     @MainActor
@@ -210,14 +208,21 @@ struct VelixMap: UIViewRepresentable {
         /// The ⓘ in the bottom-right corner of the map left free (above the sheet), whatever extra inset the fit or the
         /// camera anchor adds: MapLibre lays its ornaments out inside the content inset.
         func placeAttribution(on map: MLNMapView) {
+            map.attributionButtonPosition = .bottomRight
             let free = state?.insets ?? .zero
+            if let above = state?.attributionAbove, !above.isEmpty {
+                // MapLibre lays ornaments out inside the map's safe area and content inset; the map fills the screen,
+                // so the panel's screen frame is in the map's own coordinates.
+                let size = map.attributionButton.bounds.size
+                let right = map.bounds.width - map.safeAreaInsets.right - map.contentInset.right
+                let bottom = map.bounds.height - map.safeAreaInsets.bottom - map.contentInset.bottom
+                map.attributionButtonMargins = CGPoint(x: right - (above.midX + size.width / 2),
+                                                       y: bottom - (above.minY - Self.attributionMargin))
+                return
+            }
             let bottom = state?.coveredBottom ?? free.bottom
-            let leading = state?.attributionLeading ?? false
-            map.attributionButtonPosition = leading ? .bottomLeft : .bottomRight
-            let side = leading ? map.contentInset.left - free.left : map.contentInset.right - free.right
-            map.attributionButtonMargins = CGPoint(x: Self.attributionMargin + (state?.attributionIndent ?? 0) - side,
-                                                   y: Self.attributionMargin + (state?.attributionLift ?? 0)
-                                                       - (map.contentInset.bottom - bottom))
+            map.attributionButtonMargins = CGPoint(x: Self.attributionMargin - (map.contentInset.right - free.right),
+                                                   y: Self.attributionMargin - (map.contentInset.bottom - bottom))
         }
 
         static let attributionMargin: CGFloat = 8
@@ -512,8 +517,15 @@ struct VelixMap: UIViewRepresentable {
 /// An MLNMapView that reports the first time it has a size (``VelixMap`` sets its camera then).
 final class SizedMapView: MLNMapView {
     var onFirstSize: ((MLNMapView) -> Void)?
+    /// A new size (the riding screen turned): the ⓘ placed against panels is worked out again.
+    var onResize: ((MLNMapView) -> Void)?
+    private var lastSize: CGSize = .zero
     override func layoutSubviews() {
         super.layoutSubviews()
+        if bounds.size != lastSize, !bounds.isEmpty {
+            lastSize = bounds.size
+            onResize?(self)
+        }
         guard !bounds.isEmpty, let first = onFirstSize else { return }
         onFirstSize = nil
         first(self)
