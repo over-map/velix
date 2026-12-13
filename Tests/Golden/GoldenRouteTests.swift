@@ -26,6 +26,7 @@ struct GoldenTrip: Sendable, CustomStringConvertible {
         .init(id: 10, name: "Bergamo FS → Città Alta", from: .init(lat: 45.6905, lon: 9.6750), to: .init(lat: 45.7037, lon: 9.6625)),
         .init(id: 11, name: "Via Soave → Monza", from: .init(lat: 45.447767, lon: 9.1963936), to: .init(lat: 45.5845, lon: 9.2744)),
         .init(id: 12, name: "Grugnotorto, east → west (GruBrìa GR6)", from: .init(lat: 45.5855, lon: 9.2090), to: .init(lat: 45.5858, lon: 9.1690)),
+        .init(id: 13, name: "Pavia → Abbiategrasso (Dorsale Sesto Calende–Pavia)", from: .init(lat: 45.1886, lon: 9.1446), to: .init(lat: 45.3986, lon: 8.9188)),
     ]
 }
 
@@ -147,6 +148,7 @@ enum GoldenExpectations {
         case (10, .cargo, .noCobbles): true          // ... and cobbled (26 m left, with the 6% grade)
         case (10, .cargo, .bikeLanesOnly): true
         case (12, .cargo, .bikeLanesOnly), (12, .cargo, .noStepsOrGaps): true  // Grugnotorto park: cycle barriers, lane-less links
+        case (13, .cargo, .noCobbles), (13, .cargo, .bikeLanesOnly): true  // country roads without lanes, cobbles in Pavia
         default: false
         }
     }
@@ -170,12 +172,16 @@ enum GoldenExpectations {
             }
         case .mtb:
             // Filippo, 12 Dec: MTB maximises off-road and signed MTB trails within its +50 %.
-            if trip == 7 || trip == 9 || trip == 12 {
+            if trip == 7 || trip == 9 || trip == 12 || trip == 13 {
                 #expect(RoutePlanner.offRoadMeters(best) >= RoutePlanner.offRoadMeters(fastest) - 1,
                         "MTB Best off-road \(Int(RoutePlanner.offRoadMeters(best))) m < Fastest's")
             }
             if trip == 12 {
                 #expect(best.trailMeters >= 1000, "MTB Best on GR6: \(Int(best.trailMeters)) m")
+            }
+            if trip == 13 {
+                // Filippo, 13 Dec: MTB should follow the Dorsale along the Ticino (a cycle route, 60 % unpaved).
+                #expect(best.trailMeters >= 15000, "MTB Best on signed trails: \(Int(best.trailMeters)) m")
             }
         default: break
         }

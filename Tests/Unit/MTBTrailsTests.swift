@@ -117,7 +117,7 @@ struct MTBTrailsTests {
         var best = RouteAnalysis(), fastest = RouteAnalysis()
         best.trailMeters = 2400
         let line = DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .mtb))
-        #expect(line == "+10 min · 2.4 km on signed MTB trails")
+        #expect(line == "+10 min · 2.4 km on signed trails")
         fastest.trailMeters = 2000
         #expect(!DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .mtb))
             .contains("signed"))

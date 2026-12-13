@@ -31,7 +31,7 @@ enum DifferenceCopy {
             case let .climb(m): "\(Int(m.rounded())) m of climbing"
             case let .moreOffRoad(m): "\(DifferenceCopy.distance(m)) more off-road"
             case let .parkPath(m): "\(DifferenceCopy.distance(m)) of park path"
-            case let .mtbTrail(m): "\(DifferenceCopy.distance(m)) on signed MTB trails"
+            case let .mtbTrail(m): "\(DifferenceCopy.distance(m)) on signed trails"
             }
         }
     }
