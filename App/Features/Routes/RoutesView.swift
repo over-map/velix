@@ -146,7 +146,10 @@ struct RoutesView: View {
             // above offers the new area.
             sheetTitle
             FilterChips(options: model.chips, leadingGlyph: model.rideType.glyph, selected: $model.filterIndex)
-            if let empty = model.emptyText {
+            if !model.searched {
+                RouteCardSkeleton()
+                RouteCardSkeleton()
+            } else if let empty = model.emptyText {
                 emptyState(empty)
             } else {
                 list

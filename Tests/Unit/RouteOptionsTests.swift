@@ -5,12 +5,21 @@ import Testing
 @MainActor
 struct RouteOptionsTests {
     @Test func differenceLinesGetTheirBoldLead() {
-        #expect(DifferenceCopy.markup("+5 min · avoids 300 m cobbles") == "**+5 min** · avoids 300 m cobbles")
-        #expect(DifferenceCopy.markup("5 min quicker · busy Corso Buenos Aires") == "**5 min quicker** · busy Corso Buenos Aires")
+        let nb = "\u{00A0}"
+        #expect(DifferenceCopy.markup("+5 min · avoids 300 m cobbles") == "**+5\(nb)min** · avoids 300\(nb)m cobbles")
+        #expect(DifferenceCopy.markup("5 min quicker · busy Corso Buenos Aires") == "**5\(nb)min quicker** · busy Corso Buenos Aires")
         #expect(DifferenceCopy.markup("Fastest is only 30 s quicker, with rails. So there’s one route.")
-                == "Fastest is **only 30 s quicker**, with rails. So there’s one route.")
+                == "Fastest is **only 30\(nb)s quicker**, with rails. So there’s one route.")
         #expect(DifferenceCopy.markup("Fastest takes the same way. So there’s one route.")
                 == "Fastest takes the same way. So there’s one route.")
+    }
+
+    /// A number never ends a line without its unit ("130⏎m cobbles", 13 Dec); words that start with a unit letter stay.
+    @Test func numbersKeepTheirUnits() {
+        let nb = "\u{00A0}"
+        #expect(DifferenceCopy.keepUnits("avoids 1.2 km on busy SP130 and 130 m cobbles")
+                == "avoids 1.2\(nb)km on busy SP130 and 130\(nb)m cobbles")
+        #expect(DifferenceCopy.keepUnits("+9 min · 4 minutes, 3 more") == "+9\(nb)min · 4 minutes, 3 more")
     }
 
     @Test func cardsFromOptions() {
@@ -18,7 +27,7 @@ struct RouteOptionsTests {
         let cards = m.cards
         #expect(cards.map(\.name) == ["Calmest for city", "Fastest"])
         #expect(cards[0].minutes == 23 && cards[0].distance == "5.4 km" && cards[0].selected)
-        #expect(cards[0].line == "**+5 min** · avoids 300 m cobbles and busy Corso Buenos Aires")
+        #expect(cards[0].line == "**+5\u{00A0}min** · avoids 300\u{00A0}m cobbles and busy Corso Buenos Aires")
         m.fastestSelected = true
         #expect(m.cards[1].selected && !m.cards[0].selected)
         #expect(m.chosen?.seconds == Double(18 * 60))

@@ -274,6 +274,10 @@ extension DifferenceCopy {
     /// Bold lead for ``DifferenceLine`` (P4): "**+5 min** · avoids …", "**5 min quicker** · …",
     /// "Fastest is **only 30 s quicker**, with …".
     static func markup(_ line: String) -> String {
+        keepUnits(bolded(line))
+    }
+
+    private static func bolded(_ line: String) -> String {
         if line.hasPrefix("Fastest is "), let comma = line.firstIndex(of: ",") {
             let lead = line[line.index(line.startIndex, offsetBy: 11) ..< comma]
             return "Fastest is **\(lead)**\(line[comma...])"
@@ -282,5 +286,10 @@ extension DifferenceCopy {
             return "**\(line[..<dot.lowerBound])**\(line[dot.lowerBound...])"
         }
         return line
+    }
+
+    /// A number stays on the line of its unit ("130 m cobbles" wrapped as "130⏎m", 13 Dec critique): a no-break space.
+    static func keepUnits(_ line: String) -> String {
+        line.replacingOccurrences(of: #"(\d) (km|min|m|s)\b"#, with: "$1\u{00A0}$2", options: .regularExpression)
     }
 }
