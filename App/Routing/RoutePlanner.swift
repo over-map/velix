@@ -231,6 +231,18 @@ struct RoutePlanner: Sendable {
                 }
             }
         }
+        // Road: its costing (use_roads 0.5) still takes long stretches of busy road where a quieter paved way costs a
+        // few minutes (trip 13 Pavia → Abbiategrasso, 14 Dec): one request with roads avoided more, only when the lead is busy.
+        if rules.rideType == .road,
+           choose(candidates, rules: rules, fastest: fastest).option.analysis.busyMeters > Self.roadQuietTrigger {
+            var options = profile.best.costingOptions
+            options["use_roads"] = .number(Self.roadQuietUseRoads)
+            let costing = RoutingProfile(costing: profile.best.costing, costingOptions: options)
+            if let quiet = try await compute(costing, from: origin, to: destination, heading: heading, exclusions: [],
+                                             phase: tag + "quiet") {
+                candidates.append(quiet)
+            }
+        }
         // MTB: a costing that keeps off roads entirely, and one along each nearby signed MTB trail (Filippo, 12 Dec:
         // "maximise the off-road and panoramic parts"). `score` credits off-road and signed-trail metres.
         if rules.rideType == .mtb {
@@ -390,6 +402,19 @@ struct RoutePlanner: Sendable {
     static let gravelBusyWeight = 0.2
     /// Gravel: seconds of riding a metre off-road is worth (1 km ≈ 1½ min; MTB's is 0.6).
     static let gravelOffRoadCredit = 0.1
+    /// Road (14 Dec, critique §1): seconds a metre on a busy road costs (1 km ≈ 4 min), within the 20 % cap. Trips 8 and
+    /// 13's own-costing candidates rode a third of Fastest's busy metres for 3–7 % more time, and lost on seconds.
+    static let roadBusyWeight = 0.25
+    /// Road: seconds a metre of cobbles or sett costs, mild or not (100 m ≈ 1 min): "Smoothest asphalt".
+    static let roadCobbleWeight = 0.6
+    /// Road: seconds a metre unpaved costs (100 m ≈ 1 min).
+    static let roadUnpavedWeight = 0.6
+    /// Road: seconds a junction with traffic lights costs, on top of the wait already in the time.
+    static let roadLightWeight = 10.0
+    /// Road's quieter candidate: Valhalla `use_roads` (Road's own is 0.5), asked for only when the lead rides more
+    /// than ``roadQuietTrigger`` metres on busy roads.
+    static let roadQuietUseRoads = 0.15
+    static let roadQuietTrigger = 1000.0
     /// Uses that count as off-road for MTB, paved or not (paved cycleways and footways don't).
     static let offRoadUses: Set<String> = ["path", "mountain_bike", "track", "bridleway"]
     /// Car-free uses that aren't off-road: paved cycleways, footways, pedestrian streets, steps.
@@ -409,12 +434,16 @@ struct RoutePlanner: Sendable {
     /// What `choose` minimises. City: its criteria (`comfort`), the other active rules' penalties, and a little time.
     /// MTB: time and penalties, less credit for off-road and signed-trail metres, plus metres shared with cars.
     /// Gravel: time and penalties, plus busy-road metres, less a little credit for off-road metres.
+    /// Road: time and penalties, plus busy-road, cobbled and unpaved metres and traffic lights.
     /// Other ride types: time plus the rules' penalties (seconds per metre that breaks a rule).
     static func score(seconds: Double, analysis a: RouteAnalysis, rules: RuleSet) -> Double {
         guard rules.rideType == .city else {
             let base = seconds + RuleChecker.violations(of: rules.active, in: a).reduce(0) { $0 + weight($1.rule) * $1.meters }
             switch rules.rideType {
             case .gravel: return base + a.busyMeters * gravelBusyWeight - offRoadMeters(a) * gravelOffRoadCredit
+            case .road:
+                return base + a.busyMeters * roadBusyWeight + a.meters(.cobbles) * roadCobbleWeight
+                    + a.meters(.unpaved) * roadUnpavedWeight + Double(a.signalStops.count) * roadLightWeight
             case .mtb: break
             default: return base
             }

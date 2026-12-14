@@ -78,7 +78,7 @@ struct MTBTrailsTests {
         cycleway.edges = [RouteEdge(wayId: 4, lengthKm: 2, use: "cycleway")]
         #expect(RoutePlanner.offRoadMeters(cycleway) == 0)
         #expect(RoutePlanner.carMeters(cycleway) == 0)
-        #expect(RoutePlanner.score(seconds: 100, analysis: signed, rules: .defaults(for: .road)) == 100)
+        #expect(RoutePlanner.score(seconds: 100, analysis: signed, rules: .defaults(for: .cargo)) == 100)
         #expect(RideType.mtb.bestTimeCap == nil)
     }
 
@@ -165,5 +165,24 @@ struct MTBTrailsTests {
         busy.busyMeters = 1_550
         #expect(RoutePlanner.score(seconds: 4200, analysis: quiet, rules: rules)
                 > RoutePlanner.score(seconds: 3600, analysis: busy, rules: rules))
+    }
+
+    @Test func roadTradesTimeForQuietSmoothRoads() {
+        // Trip 8 (golden, 13 Dec): 3.8 km busy for 2822 s against Fastest's 10.2 km for 2648 s. The quieter one must win.
+        let rules = RuleSet.defaults(for: .road)
+        var busy = RouteAnalysis(), quiet = RouteAnalysis()
+        busy.busyMeters = 10_225
+        quiet.busyMeters = 3_805
+        #expect(RoutePlanner.score(seconds: 2822, analysis: quiet, rules: rules)
+                < RoutePlanner.score(seconds: 2648, analysis: busy, rules: rules))
+        // 300 m of cobbles costs more than 2 minutes.
+        var cobbled = RouteAnalysis()
+        cobbled.mix[.cobbles] = 300
+        #expect(RoutePlanner.score(seconds: 1320, analysis: RouteAnalysis(), rules: rules)
+                < RoutePlanner.score(seconds: 1200, analysis: cobbled, rules: rules))
+        // 1 km less busy road isn't worth 10 more minutes.
+        busy.busyMeters = 1_000
+        #expect(RoutePlanner.score(seconds: 3000, analysis: RouteAnalysis(), rules: rules)
+                > RoutePlanner.score(seconds: 2400, analysis: busy, rules: rules))
     }
 }
