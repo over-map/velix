@@ -415,6 +415,18 @@ struct RoutePlanner: Sendable {
     /// than ``roadQuietTrigger`` metres on busy roads.
     static let roadQuietUseRoads = 0.15
     static let roadQuietTrigger = 1000.0
+    /// E-bike (14 Dec, critique §1): City's calm without its turns (an e-bike pulls away easily), in seconds, within
+    /// the 20 % cap. Seconds a metre on a busy road costs (1 km ≈ 3½ min). Trip 8's own-costing candidate rode
+    /// 1.9 km busy against Fastest's 9.1 km for 4 min more, and lost on seconds.
+    static let ebikeBusyWeight = 0.2
+    /// E-bike: seconds a metre of big cobbles costs (100 m ≈ 1½ min).
+    static let ebikeBigCobbleWeight = 0.9
+    /// E-bike: seconds a junction with traffic lights costs, on top of the wait already in the time.
+    static let ebikeLightWeight = 10.0
+    /// E-bike: seconds a metre of tram rails along the way costs (100 m ≈ 30 s).
+    static let ebikeRailsAlongWeight = 0.3
+    /// E-bike: seconds a metre off a bike lane or path costs (1 km ≈ 1 min).
+    static let ebikeOffLaneWeight = 0.06
     /// Uses that count as off-road for MTB, paved or not (paved cycleways and footways don't).
     static let offRoadUses: Set<String> = ["path", "mountain_bike", "track", "bridleway"]
     /// Car-free uses that aren't off-road: paved cycleways, footways, pedestrian streets, steps.
@@ -435,6 +447,7 @@ struct RoutePlanner: Sendable {
     /// MTB: time and penalties, less credit for off-road and signed-trail metres, plus metres shared with cars.
     /// Gravel: time and penalties, plus busy-road metres, less a little credit for off-road metres.
     /// Road: time and penalties, plus busy-road, cobbled and unpaved metres and traffic lights.
+    /// E-bike: time and penalties, plus busy-road, big-cobble, rails-along and off-lane metres and traffic lights.
     /// Other ride types: time plus the rules' penalties (seconds per metre that breaks a rule).
     static func score(seconds: Double, analysis a: RouteAnalysis, rules: RuleSet) -> Double {
         guard rules.rideType == .city else {
@@ -444,6 +457,11 @@ struct RoutePlanner: Sendable {
             case .road:
                 return base + a.busyMeters * roadBusyWeight + a.meters(.cobbles) * roadCobbleWeight
                     + a.meters(.unpaved) * roadUnpavedWeight + Double(a.signalStops.count) * roadLightWeight
+            case .ebike:
+                let rails = RuleChecker.violations(of: [.neverAlongTramRails], in: a).reduce(0) { $0 + $1.meters }
+                return base + a.busyMeters * ebikeBusyWeight + a.bigCobbleMeters * ebikeBigCobbleWeight
+                    + rails * ebikeRailsAlongWeight + offLaneMeters(a) * ebikeOffLaneWeight
+                    + Double(a.signalStops.count) * ebikeLightWeight
             case .mtb: break
             default: return base
             }

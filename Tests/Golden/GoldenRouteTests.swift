@@ -174,6 +174,12 @@ enum GoldenExpectations {
             if [8, 9, 11].contains(trip) {
                 #expect(best.busyMeters < 2500, "Road Best on busy roads: \(Int(best.busyMeters)) m")
             }
+        case .ebike:
+            // 14 Dec (critique §1): E-bike's Best keeps off busy roads within its +20 %.
+            #expect(best.busyMeters <= fastest.busyMeters + 1, "E-bike Best busier than Fastest: \(Int(best.busyMeters)) m")
+            if [8, 12].contains(trip) {
+                #expect(best.busyMeters < fastest.busyMeters / 2, "E-bike Best on busy roads: \(Int(best.busyMeters)) m")
+            }
         case .cargo:
             #expect(best.maxGrade <= 6 || best.edges.filter { $0.meters >= 30 }.allSatisfy { max($0.maxUpwardGrade, $0.maxDownwardGrade) <= 6 })
         case .gravel:
