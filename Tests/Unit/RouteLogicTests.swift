@@ -321,10 +321,28 @@ struct DifferenceCopyTests {
     @Test func singleCardFollowsTheDesign() {
         #expect(DifferenceCopy.showsSingleCard(bestSeconds: 780, fastestSeconds: 750, sameRoute: false))
         #expect(!DifferenceCopy.showsSingleCard(bestSeconds: 780, fastestSeconds: 700, sameRoute: false))
+        // Barely quicker but something to name (13 Dec critique): two cards. The same way: one, whatever it has.
+        #expect(!DifferenceCopy.showsSingleCard(bestSeconds: 780, fastestSeconds: 750, sameRoute: false, differs: true))
+        #expect(DifferenceCopy.showsSingleCard(bestSeconds: 780, fastestSeconds: 700, sameRoute: true, differs: true))
+        // As quick as Fastest, or quicker (Fastest's costing ignores lights): Best is the quickest way, one card.
+        #expect(DifferenceCopy.showsSingleCard(bestSeconds: 3300, fastestSeconds: 3660, sameRoute: false, differs: true))
+        #expect(DifferenceCopy.showsSingleCard(bestSeconds: 760, fastestSeconds: 750, sameRoute: false, differs: true))
         let line = DifferenceCopy.singleCardLine(best: analysis(), bestSeconds: 780,
                                                  fastest: analysis(along: [("Corso Buenos Aires", 200)]),
                                                  fastestSeconds: 750, rideType: .city)
         #expect(line == "Fastest is only 30 s quicker, with rails along Corso Buenos Aires. So there’s one route.")
+    }
+
+    /// What makes two cards worth showing, by ride type.
+    @Test func whatDiffers() {
+        let plain = analysis()
+        #expect(!DifferenceCopy.differs(best: plain, fastest: plain, rideType: .city, avoidedRoads: 0))
+        #expect(DifferenceCopy.differs(best: plain, fastest: plain, rideType: .city, avoidedRoads: 1))
+        #expect(DifferenceCopy.differs(best: plain, fastest: analysis(busy: ["SS494": 6900]), rideType: .road, avoidedRoads: 0))
+        #expect(DifferenceCopy.differs(best: analysis(cobbles: 0), fastest: analysis(cobbles: 820), rideType: .ebike, avoidedRoads: 0))
+        // Gravel and MTB: what Best gains counts; Fastest's unpaved doesn't.
+        #expect(DifferenceCopy.differs(best: analysis(unpaved: 1200), fastest: plain, rideType: .gravel, avoidedRoads: 0))
+        #expect(!DifferenceCopy.differs(best: plain, fastest: analysis(unpaved: 1200), rideType: .gravel, avoidedRoads: 0))
     }
 
     @Test func litLine() {

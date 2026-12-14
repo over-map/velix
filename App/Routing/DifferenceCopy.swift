@@ -36,8 +36,23 @@ enum DifferenceCopy {
         }
     }
 
-    static func showsSingleCard(bestSeconds: Double, fastestSeconds: Double, sameRoute: Bool) -> Bool {
-        sameRoute || bestSeconds - fastestSeconds < singleCardThreshold * bestSeconds
+    /// One card when Fastest takes the same way, or when it's under 5 % quicker *and* has nothing to name: no road
+    /// Best avoids, nothing on it Best avoids, nothing Best gains (Gravel, MTB). Otherwise the comparison is what Velix
+    /// shows, however small the time gap (13 Dec critique: "one route" above a list of 6.9 km of SS494 avoided).
+    /// Best as quick as Fastest (or quicker: Fastest's costing doesn't count lights and cobbles as Best's does) is
+    /// the quickest way itself: one card, "It's also the quickest way".
+    static func showsSingleCard(bestSeconds: Double, fastestSeconds: Double, sameRoute: Bool, differs: Bool = false) -> Bool {
+        let gap = bestSeconds - fastestSeconds
+        return sameRoute || gap < asQuick || (!differs && gap < singleCardThreshold * bestSeconds)
+    }
+
+    /// Best this close to Fastest's time counts as just as quick.
+    static let asQuick = 15.0
+
+    /// Fastest has something Best avoids, or Best gains something Fastest lacks: reasons for two cards.
+    static func differs(best: RouteAnalysis, fastest: RouteAnalysis, rideType: RideType, avoidedRoads: Int) -> Bool {
+        avoidedRoads > 0 || !avoidedReasons(best: best, fastest: fastest, rideType: rideType).isEmpty
+            || (rideType.seeksUnpaved && !gainedReasons(best: best, fastest: fastest).isEmpty)
     }
 
     /// What Fastest has that Best avoids (for City, E-bike, Road, Cargo), most important first.

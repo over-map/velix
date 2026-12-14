@@ -37,7 +37,7 @@ struct AvoidedRoad: Equatable, Sendable {
 struct RouteOptions: Sendable {
     let rules: RuleSet
     let best: RouteOption
-    /// nil when one "Best and fastest" card is shown.
+    /// nil when one card is shown (Fastest takes the same way, or is barely quicker with nothing to name).
     let fastest: RouteOption?
     let fastestAnalysis: RouteAnalysis
     /// Fastest's time, also when its card is hidden (it may then be slower than Best).
@@ -255,8 +255,11 @@ struct RoutePlanner: Sendable {
 
         let fastestOption = fastest ?? best
         let same = fastest == nil || sameRoute(best.analysis, fastestOption.analysis)
+        let avoided = Self.avoidedRoads(best: best.analysis, fastest: fastestOption.analysis, rideType: rules.rideType)
+        let differs = DifferenceCopy.differs(best: best.analysis, fastest: fastestOption.analysis, rideType: rules.rideType,
+                                             avoidedRoads: avoided.count)
         let single = DifferenceCopy.showsSingleCard(bestSeconds: best.seconds, fastestSeconds: fastestOption.seconds,
-                                                    sameRoute: same)
+                                                    sameRoute: same, differs: differs)
         let bestLine = single
             ? DifferenceCopy.singleCardLine(best: best.analysis, bestSeconds: best.seconds, fastest: fastestOption.analysis,
                                             fastestSeconds: fastestOption.seconds, rideType: rules.rideType)
@@ -273,9 +276,11 @@ struct RoutePlanner: Sendable {
         return .options(RouteOptions(
             rules: rules, best: best, fastest: single ? nil : fastestOption, fastestAnalysis: fastestOption.analysis,
             fastestSeconds: fastestOption.seconds,
-            bestName: single ? "Best and fastest" : rules.rideType.bestName, bestLine: bestLine,
+            // The ride type's name either way: the card says which kind of Best planned it (13 Dec critique).
+            bestName: rules.rideType.bestName, bestLine: bestLine,
             fastestLine: fastestLine, litLine: litLine,
-            avoided: Self.avoidedRoads(best: best.analysis, fastest: fastestOption.analysis, rideType: rules.rideType),
+            // One card says "the same way": nothing is listed as avoided under it.
+            avoided: single ? [] : avoided,
             unavoidable: remaining, rounds: rounds, milliseconds: Date().timeIntervalSince(started) * 1000))
     }
 

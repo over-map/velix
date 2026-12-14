@@ -35,7 +35,8 @@ struct RouteOptionsTests {
 
     @Test func singleCardHasNoFastest() {
         let m = RouteOptionsModel(destination: AppSamples.politecnico, state: .options(AppSamples.options(single: true)))
-        #expect(m.cards.map(\.name) == ["Best and fastest"])
+        #expect(m.cards.map(\.name) == ["Calmest for city"])   // the type's name, not "Best and fastest" (13 Dec)
+        #expect(m.avoidedRows.isEmpty)
         m.fastestSelected = true
         #expect(m.chosen?.seconds == Double(13 * 60))   // nothing else to ride
     }
