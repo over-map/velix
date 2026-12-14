@@ -479,11 +479,20 @@ struct RoutePlanner: Sendable {
             // Not a time limit: a sanity bound so a ring trail doesn't send a 4 km trip round 20 km of it.
             if let fastest, crow > fastest.meters * Self.maxTrailDetour { continue }
             if fastest == nil, crow > direct * 1.4 * Self.maxTrailDetour { continue }
-            if let c = try await compute(profile.best, from: origin, to: destination, heading: heading, exclusions: [],
-                                         vias: vias, phase: phase + "trail") {
-                out.append(c)
-                break  // planning time: one trail route per plan
+            guard var c = try await compute(profile.best, from: origin, to: destination, heading: heading, exclusions: [],
+                                            vias: vias, phase: phase + "trail") else { continue }
+            // Out to a via and back the same way: plan again without the vias on the doubled stretch (13 Dec).
+            let back = MTBTrails.backtrack(c.analysis.shape)
+            if back.meters > MTBTrails.maxBacktrack {
+                let fewer = MTBTrails.dropping(vias, near: back.points)
+                guard !fewer.isEmpty, fewer.count < vias.count,
+                      let again = try await compute(profile.best, from: origin, to: destination, heading: heading,
+                                                    exclusions: [], vias: fewer, phase: phase + "trail-again"),
+                      MTBTrails.backtrack(again.analysis.shape).meters <= MTBTrails.maxBacktrack else { continue }
+                c = again
             }
+            out.append(c)
+            break  // planning time: one trail route per plan
         }
         return out
     }

@@ -122,4 +122,30 @@ struct MTBTrailsTests {
         #expect(!DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .mtb))
             .contains("signed"))
     }
+
+    @Test func findsAStretchRiddenTwice() {
+        // 1 km east, then 500 m back the same way, then 500 m north: 500 m ridden twice.
+        let out = east(from: start, meters: 1000)
+        let back = Array(out.reversed().dropFirst().prefix(50))
+        let turn = back.last!
+        let north = stride(from: 10.0, through: 500, by: 10).map { LatLon(lat: turn.lat + $0 / 111_000, lon: turn.lon) }
+        let shape = out + back + north
+        let b = MTBTrails.backtrack(shape)
+        // The last 300 m before the turn don't count: they are the stretch just ridden.
+        #expect(b.meters > 150 && b.meters < 520)
+        #expect(MTBTrails.backtrack(out).meters == 0)
+        // A via at the far end of the out-and-back goes; one on the way north stays.
+        let far = out.last!, ahead = north.last!
+        #expect(MTBTrails.dropping([far, ahead], near: b.points) == [ahead])
+    }
+
+    @Test func aLoopIsNotRiddenTwice() {
+        // 400 m east, 400 m north, 400 m west, 300 m south: comes near the start but doesn't ride it again.
+        let e = east(from: start, meters: 400)
+        let c1 = e.last!
+        let n = stride(from: 10.0, through: 400, by: 10).map { LatLon(lat: c1.lat + $0 / 111_000, lon: c1.lon) }
+        let w = east(from: LatLon(lat: n.last!.lat, lon: start.lon), meters: 400).reversed()
+        let s = stride(from: 10.0, through: 300, by: 10).map { LatLon(lat: n.last!.lat - $0 / 111_000, lon: start.lon) }
+        #expect(MTBTrails.backtrack(e + n + Array(w) + s).meters <= MTBTrails.maxBacktrack)
+    }
 }
