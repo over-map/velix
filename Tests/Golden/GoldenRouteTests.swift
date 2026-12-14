@@ -172,6 +172,11 @@ enum GoldenExpectations {
         case .cargo:
             #expect(best.maxGrade <= 6 || best.edges.filter { $0.meters >= 30 }.allSatisfy { max($0.maxUpwardGrade, $0.maxDownwardGrade) <= 6 })
         case .gravel:
+            // 14 Dec (critique §1): Gravel's Best keeps off busy roads within its +35 %.
+            #expect(best.busyMeters <= fastest.busyMeters + 1, "Gravel Best busier than Fastest: \(Int(best.busyMeters)) m")
+            if trip == 7 || trip == 8 {
+                #expect(best.busyMeters < 2000, "Gravel Best on busy roads: \(Int(best.busyMeters)) m")
+            }
             if trip == 7 || trip == 9 {
                 #expect(best.meters(.unpaved) + best.pathMeters >= fastest.meters(.unpaved) + fastest.pathMeters - 1,
                         "\(type) should go at least as off-road as Fastest")

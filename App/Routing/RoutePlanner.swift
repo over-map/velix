@@ -385,6 +385,11 @@ struct RoutePlanner: Sendable {
     /// MTB: seconds a metre shared with cars costs ("no cars", 12 Dec; 1 km of road ≈ 5 min). With
     /// ``offRoadCredit``, moving 1 km from a road onto a trail is worth a 15-min detour.
     static let carWeight = 0.3
+    /// Gravel (14 Dec, critique §1): seconds a metre on a busy road costs (1 km ≈ 3½ min), within the 35 % cap.
+    /// Trip 7's own-costing candidate rode 0.55 km busy against Fastest's 20.6 km for the same time, and lost on seconds.
+    static let gravelBusyWeight = 0.2
+    /// Gravel: seconds of riding a metre off-road is worth (1 km ≈ 1½ min; MTB's is 0.6).
+    static let gravelOffRoadCredit = 0.1
     /// Uses that count as off-road for MTB, paved or not (paved cycleways and footways don't).
     static let offRoadUses: Set<String> = ["path", "mountain_bike", "track", "bridleway"]
     /// Car-free uses that aren't off-road: paved cycleways, footways, pedestrian streets, steps.
@@ -403,11 +408,16 @@ struct RoutePlanner: Sendable {
 
     /// What `choose` minimises. City: its criteria (`comfort`), the other active rules' penalties, and a little time.
     /// MTB: time and penalties, less credit for off-road and signed-trail metres, plus metres shared with cars.
+    /// Gravel: time and penalties, plus busy-road metres, less a little credit for off-road metres.
     /// Other ride types: time plus the rules' penalties (seconds per metre that breaks a rule).
     static func score(seconds: Double, analysis a: RouteAnalysis, rules: RuleSet) -> Double {
         guard rules.rideType == .city else {
             let base = seconds + RuleChecker.violations(of: rules.active, in: a).reduce(0) { $0 + weight($1.rule) * $1.meters }
-            guard rules.rideType == .mtb else { return base }
+            switch rules.rideType {
+            case .gravel: return base + a.busyMeters * gravelBusyWeight - offRoadMeters(a) * gravelOffRoadCredit
+            case .mtb: break
+            default: return base
+            }
             return base - offRoadMeters(a) * offRoadCredit - a.trailMeters * trailCredit + carMeters(a) * carWeight
         }
         // Cobbles and rails are City's own criteria (counted in `comfort` whether or not their rule is on).

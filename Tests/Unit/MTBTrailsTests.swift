@@ -73,12 +73,12 @@ struct MTBTrailsTests {
         signed.trailMeters = 2000
         #expect(RoutePlanner.score(seconds: 1800 + 2500, analysis: signed, rules: rules)
                 < RoutePlanner.score(seconds: 1800, analysis: road, rules: rules))
-        // A paved cycleway is car-free but not off-road; other types ignore all three.
+        // A paved cycleway is car-free but not off-road; signed trails count only for MTB.
         var cycleway = RouteAnalysis()
         cycleway.edges = [RouteEdge(wayId: 4, lengthKm: 2, use: "cycleway")]
         #expect(RoutePlanner.offRoadMeters(cycleway) == 0)
         #expect(RoutePlanner.carMeters(cycleway) == 0)
-        #expect(RoutePlanner.score(seconds: 100, analysis: signed, rules: .defaults(for: .gravel)) == 100)
+        #expect(RoutePlanner.score(seconds: 100, analysis: signed, rules: .defaults(for: .road)) == 100)
         #expect(RideType.mtb.bestTimeCap == nil)
     }
 
@@ -147,5 +147,23 @@ struct MTBTrailsTests {
         let w = east(from: LatLon(lat: n.last!.lat, lon: start.lon), meters: 400).reversed()
         let s = stride(from: 10.0, through: 300, by: 10).map { LatLon(lat: n.last!.lat - $0 / 111_000, lon: start.lon) }
         #expect(MTBTrails.backtrack(e + n + Array(w) + s).meters <= MTBTrails.maxBacktrack)
+    }
+
+    @Test func gravelTradesTimeForQuietRoads() {
+        // Trip 7 (golden, 13 Dec): the same time, 20 km less busy road. The quiet one must win; within the 35 % cap,
+        // a few minutes more for kilometres off busy roads too.
+        let rules = RuleSet.defaults(for: .gravel)
+        var busy = RouteAnalysis(), quiet = RouteAnalysis()
+        busy.busyMeters = 20_600
+        quiet.busyMeters = 550
+        #expect(RoutePlanner.score(seconds: 4600, analysis: quiet, rules: rules)
+                < RoutePlanner.score(seconds: 4600, analysis: busy, rules: rules))
+        busy.busyMeters = 9_000
+        #expect(RoutePlanner.score(seconds: 3900, analysis: quiet, rules: rules)
+                < RoutePlanner.score(seconds: 3360, analysis: busy, rules: rules))
+        // 1 km less busy road isn't worth 10 more minutes.
+        busy.busyMeters = 1_550
+        #expect(RoutePlanner.score(seconds: 4200, analysis: quiet, rules: rules)
+                > RoutePlanner.score(seconds: 3600, analysis: busy, rules: rules))
     }
 }
