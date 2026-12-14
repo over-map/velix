@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// RouteCard (P2 §08, S3): Best selected, Fastest unselected, Best and fastest, computing. No score (HANDOFF), and no
+/// RouteCard (P2 §08, S3): Best selected, Fastest unselected, Best alone (one route), computing. No score (HANDOFF), and no
 /// comfort mix bar (Filippo, 26 Nov: the colours meant nothing on a card; the difference line says it in words).
 struct RouteCard: View {
     struct Model: Equatable {
@@ -87,8 +87,8 @@ extension RouteCard.Model {
                                             line: "**+5 min** · avoids 420 m cobbles, 3 rail crossings", selected: true)
     static let sampleFastest = RouteCard.Model(name: "Fastest", distance: "4.6 km", minutes: 18,
                                                line: nil, selected: false)
-    static let sampleSingle = RouteCard.Model(name: "Best and fastest", distance: "3.1 km", minutes: 12,
-                                              line: "Calmest for city, and the quickest", selected: true)
+    static let sampleSingle = RouteCard.Model(name: "Calmest for city", distance: "3.1 km", minutes: 12,
+                                              line: "It’s also the quickest way. So there’s one route.", selected: true)
 }
 
 #Preview {

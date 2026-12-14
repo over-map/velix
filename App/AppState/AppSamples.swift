@@ -44,16 +44,16 @@ enum AppSamples {
         let best = option(minutes: rideType == .cargo ? 27 : (single ? 13 : 23), km: rideType == .cargo ? 5.6 : (single ? 3.1 : 5.4),
                           mix: [.protected: 2200, .painted: 1300, .quiet: 1600, .mixed: 300], hazards: bestHazards)
         let fastest = option(minutes: 18, km: 4.6, mix: [.protected: 700, .painted: 900, .quiet: 500, .mixed: 2000, .cobbles: 300])
-        let bestLine = single ? "Fastest is only 30 s quicker, with rails along Corso Buenos Aires. So there’s one route."
+        let bestLine = single ? "It’s also the quickest way. So there’s one route."
             : rideType == .cargo ? "+9 min · bike lanes all the way, no steps, no cobbles"
             : "+5 min · avoids 300 m cobbles and busy Corso Buenos Aires"
         return RouteOptions(rules: .defaults(for: rideType), best: best, fastest: single ? nil : fastest, fastestAnalysis: fastest.analysis,
-                            bestName: single ? "Best and fastest" : rideType.bestName, bestLine: bestLine,
+                            bestName: rideType.bestName, bestLine: bestLine,
                             fastestLine: single ? nil : (rideType == .cargo ? "9 min quicker · cobbles, mixed traffic, a kerb at Piazza Bacone"
                                                          : "5 min quicker · 300 m cobbles on Via Morgagni, busy Corso Buenos Aires"),
                             litLine: lit ? "Lit streets only: avoids 2 dark park paths, +2 min" : nil,
-                            avoided: [AvoidedRoad(name: "Viale Piave", meters: 400, reason: "Rails along lane", shape: []),
-                                      AvoidedRoad(name: "Via Morgagni", meters: 300, reason: "Cobbles 300 m", shape: [])],
+                            avoided: single ? [] : [AvoidedRoad(name: "Viale Piave", meters: 400, reason: "Rails along lane", shape: []),
+                                                   AvoidedRoad(name: "Via Morgagni", meters: 300, reason: "Cobbles 300 m", shape: [])],
                             unavoidable: [], rounds: 1, milliseconds: 420)
     }
 

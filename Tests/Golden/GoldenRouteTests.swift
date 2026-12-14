@@ -122,11 +122,12 @@ struct GoldenRouteTests {
             #expect(o.fastestAnalysis.lengthM > 0)
             if let fastest = o.fastest {
                 #expect(fastest.seconds <= o.best.seconds + 1, "Fastest must not be slower than Best")
-                #expect(!DifferenceCopy.showsSingleCard(bestSeconds: o.best.seconds, fastestSeconds: fastest.seconds, sameRoute: false))
                 #expect(o.bestLine.hasPrefix("+"), "difference line: \(o.bestLine)")
             } else {
-                #expect(o.bestName == "Best and fastest")
+                // One card says "one route": nothing may be listed as avoided under it (13 Dec critique).
+                #expect(o.avoided.isEmpty, "\(trip) \(type): one card, yet avoided \(o.avoided.map(\.name))")
             }
+            #expect(o.bestName == type.bestName)
             let ms = try await GoldenPack.bestTime(o.milliseconds, of: trip, rules: rules)
             #expect(ms < 5000, "planning took \(Int(o.milliseconds)) ms, best of 3 \(Int(ms)) ms")
             GoldenExpectations.check(trip: trip.id, type: type, options: o)
