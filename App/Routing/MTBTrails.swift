@@ -134,4 +134,57 @@ struct MTBTrails: Sendable {
         }
         return stretch
     }
+
+    // MARK: Out and back
+
+    /// More than this, ridden twice (out to a trail via and back the same way), and the trail route is planned again
+    /// without the vias that caused it (13 Dec critique: golden trip 7 rode 1.9 km twice).
+    static let maxBacktrack = 100.0
+    static let sampleStep = 20.0
+    /// A sample this close to an earlier one is the same way ridden again ...
+    static let sameWay = 10.0
+    /// ... when the earlier one is at least this far back along the route (not the stretch just ridden).
+    static let backtrackGap = 300.0
+
+    /// Metres of `shape` that go back over a part already ridden, and the points where they do.
+    static func backtrack(_ shape: [LatLon]) -> (meters: Double, points: [LatLon]) {
+        guard shape.count > 1 else { return (0, []) }
+        // One sample every `sampleStep` metres along the line, however the shape's points are spaced.
+        var samples = [shape[0]]
+        var toNext = sampleStep
+        for (a, b) in zip(shape, shape.dropFirst()) {
+            let d = Geo.distance(a, b)
+            var at = toNext
+            while at <= d {
+                let t = at / d
+                samples.append(LatLon(lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t))
+                at += sampleStep
+            }
+            toNext = at - d
+        }
+        let skip = Int(backtrackGap / sampleStep)
+        var grid: [Key: [Int]] = [:]
+        var doubled: [LatLon] = []
+        for (i, p) in samples.enumerated() {
+            let k = key(p)
+            var again = false
+            search: for dx in -1...1 {
+                for dy in -1...1 {
+                    for j in grid[Key(x: k.x + dx, y: k.y + dy)] ?? [] where i - j > skip && Geo.distance(samples[j], p) <= sameWay {
+                        again = true
+                        break search
+                    }
+                }
+            }
+            if again { doubled.append(p) }
+            grid[k, default: []].append(i)
+        }
+        return (Double(doubled.count) * sampleStep, doubled)
+    }
+
+    /// `vias` less those on a stretch ridden twice: a via off the natural way is where the route turns back.
+    /// The turn itself is never flagged (its last `backtrackGap / 2` were just ridden), hence the wide radius.
+    static func dropping(_ vias: [LatLon], near doubled: [LatLon], within: Double = 200) -> [LatLon] {
+        vias.filter { v in !doubled.contains { Geo.distance($0, v) <= within } }
+    }
 }

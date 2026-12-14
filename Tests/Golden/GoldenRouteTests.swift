@@ -128,6 +128,11 @@ struct GoldenRouteTests {
                 #expect(o.avoided.isEmpty, "\(trip) \(type): one card, yet avoided \(o.avoided.map(\.name))")
             }
             #expect(o.bestName == type.bestName)
+            if type == .mtb {
+                // Out to a trail and back the same way (13 Dec critique: trip 7 rode 1.9 km twice).
+                let twice = MTBTrails.backtrack(o.best.analysis.shape).meters
+                #expect(twice <= MTBTrails.maxBacktrack, "\(trip) mtb: Best rides \(Int(twice)) m twice")
+            }
             let ms = try await GoldenPack.bestTime(o.milliseconds, of: trip, rules: rules)
             #expect(ms < 5000, "planning took \(Int(o.milliseconds)) ms, best of 3 \(Int(ms)) ms")
             GoldenExpectations.check(trip: trip.id, type: type, options: o)
@@ -259,6 +264,7 @@ enum GoldenReport {
             // MTB's measures (12 Dec): off-road and signed-trail metres, Best and Fastest.
             summary["bestOffRoadM"] = Int(RoutePlanner.offRoadMeters(ba))
             summary["bestTrailM"] = Int(ba.trailMeters)
+            summary["bestTwiceM"] = Int(MTBTrails.backtrack(ba.shape).meters)
             summary["fastestOffRoadM"] = Int(RoutePlanner.offRoadMeters(o.fastestAnalysis))
             summary["fastestTrailM"] = Int(o.fastestAnalysis.trailMeters)
             summary["bestBigCobblesM"] = Int(ba.bigCobbleMeters)
