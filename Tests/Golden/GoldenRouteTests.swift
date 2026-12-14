@@ -169,6 +169,11 @@ enum GoldenExpectations {
         case .road:
             #expect(best.meters(.unpaved) <= GoldenExpectations.roadUnpavedAllowance(trip: trip),
                     "Road Best on unpaved: \(Int(best.meters(.unpaved))) m")
+            // 14 Dec (critique §1): Road's Best keeps off busy roads within its +20 % (trip 13: no quieter paved way).
+            #expect(best.busyMeters <= fastest.busyMeters + 1, "Road Best busier than Fastest: \(Int(best.busyMeters)) m")
+            if [8, 9, 11].contains(trip) {
+                #expect(best.busyMeters < 2500, "Road Best on busy roads: \(Int(best.busyMeters)) m")
+            }
         case .cargo:
             #expect(best.maxGrade <= 6 || best.edges.filter { $0.meters >= 30 }.allSatisfy { max($0.maxUpwardGrade, $0.maxDownwardGrade) <= 6 })
         case .gravel:
