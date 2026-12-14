@@ -22,7 +22,7 @@ enum RideType: String, CaseIterable, Codable, Sendable {
         case .city: "Calmest for city"
         case .ebike: "Best for e-bike"
         case .road: "Smoothest asphalt"
-        case .gravel: "Most scenic"
+        case .gravel: "Quietest gravel"
         case .mtb: "Most off-road"
         case .cargo: "Step-free and smooth"
         }
