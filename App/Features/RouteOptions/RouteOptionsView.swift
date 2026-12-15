@@ -18,6 +18,12 @@ struct RouteOptionsView: View {
     @Environment(\.liveMap) private var liveMap
     @Environment(\.openURL) private var openURL
     @State private var sheetHeight: CGFloat = 480
+    /// Where the From/To bar ends, from the top of the screen: the map fits the routes below it.
+    @State private var barHeight: CGFloat = Self.barBottom
+    /// The From/To bar open on its two rows; folded it is one line, for more map (13 Dec critique §3.1).
+    @State private var barOpen = false
+    /// The cards' height before Why this route opened: its list scrolls in that space instead of growing the sheet.
+    @State private var listHeight: CGFloat = 0
     /// The sheet folded to the destination and Start (tap or drag the grabber): more map for the route.
     @State private var collapsed = false
     /// The top bar's Search: where the route starts, or a new destination.
@@ -28,6 +34,7 @@ struct RouteOptionsView: View {
         ZStack(alignment: .top) {
             map.ignoresSafeArea()
             topBar.padding(.horizontal, CGFloat.velix.m)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { barHeight = $0 + CGFloat.velix.xs }
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 // The map fits the route above the sheet, whatever its height (open, folded, the transit card).
@@ -53,8 +60,9 @@ struct RouteOptionsView: View {
             VelixMap(style: MapStyleKind(app.mapStyle), mode: MapMode(scheme, mapAppearance),
                      bikeLanes: app.bikeLanes, transitLines: app.transitLines, route: model.mapRoute,
                      camera: MapCamera(center: model.destination.location, zoom: 14),
-                     insets: UIEdgeInsets(top: model.follow == nil ? Self.barBottom : 100, left: 0, bottom: sheetHeight, right: 0),
+                     insets: UIEdgeInsets(top: model.follow == nil ? barHeight : 100, left: 0, bottom: sheetHeight, right: 0),
                      fit: model.fitPoints.isEmpty ? nil : model.fitPoints)
+                .simultaneousGesture(TapGesture().onEnded { if barOpen { fold(bar: false) } })
         } else {
             Color.velix.surface2
         }
@@ -69,9 +77,13 @@ struct RouteOptionsView: View {
             if !collapsed {
                 ScrollView {
                     VStack(alignment: .leading, spacing: CGFloat.velix.s) { content }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                            if !model.whyExpanded { listHeight = h }
+                        }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: 520)
+                // Why this route scrolls at the height the cards had, so the avoided roads stay in view above (§3.1).
+                .frame(maxHeight: model.whyExpanded && listHeight > 0 ? min(520, listHeight) : 520)
                 .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity)
             }
@@ -121,8 +133,12 @@ struct RouteOptionsView: View {
 
     // MARK: Top bar
 
-    /// Where the bar ends, from the top of the screen: the map fits the routes below it.
-    static let barBottom: CGFloat = 190
+    /// Where the bar ends before it is measured (the folded bar: safe area, 48 pt row, margin).
+    static let barBottom: CGFloat = 118
+
+    private func fold(bar open: Bool) {
+        withAnimation(VelixMotions.sheetSnap.animation(reduceMotion: reduceMotion)) { barOpen = open }
+    }
 
     /// Back, then where the route starts and where it goes (Filippo, 8 Dec, as in Google Maps: change the start once the
     /// routes are shown, and they plan again). Ride this route has a fixed start: Back alone.
@@ -138,7 +154,28 @@ struct RouteOptionsView: View {
             .buttonStyle(VelixPressStyle())
             .accessibilityLabel("Back")
             .accessibilityHint(model.transitSelected ? "Shows the bike routes" : "")
-            if model.follow == nil {
+            if model.follow == nil, !barOpen {
+                // Folded: one line, "Your location → Abbiategrasso"; a tap opens the two rows (§3.1).
+                let start = model.origin?.name ?? Place.yourLocation.name
+                Button { fold(bar: true) } label: {
+                    HStack(spacing: CGFloat.velix.s) {
+                        VelixIconView(model.origin == nil ? .locate : .mapPin, size: 20).foregroundStyle(Color.velix.ink).frame(width: 20)
+                        Text(start).velixType(.body).foregroundStyle(Color.velix.ink).lineLimit(1).truncationMode(.middle)
+                            .layoutPriority(0)
+                        Text("→ \(model.destination.name)").velixType(.body).foregroundStyle(Color.velix.ink).lineLimit(1)
+                            .layoutPriority(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, CGFloat.velix.s)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(Color.velix.surface, in: RoundedRectangle(cornerRadius: CGFloat.velix.radius.card))
+                .velixElevation(VelixElevations.e1)
+                .accessibilityLabel("From \(start) to \(model.destination.name)")
+                .accessibilityHint("Double-tap to change the start or the destination.")
+            } else if model.follow == nil {
                 VStack(spacing: 0) {
                     let start = model.origin?.name ?? Place.yourLocation.name
                     endRow(model.origin == nil ? .locate : .mapPin, start, label: "Start from \(start)",
@@ -156,6 +193,7 @@ struct RouteOptionsView: View {
         .fullScreenCover(item: $picking) { purpose in
             SearchView(app: app, purpose: purpose) { place in
                 picking = nil
+                barOpen = false
                 guard let place else { return }
                 if purpose == .origin {
                     app.origin = place.id == Place.yourLocation.id ? nil : place   // RootView's id plans again
@@ -228,7 +266,9 @@ struct RouteOptionsView: View {
                 }
             }
             if !model.avoidedRows.isEmpty {
-                WhyThisRoute(expanded: $model.whyExpanded, avoided: model.avoidedRows)
+                WhyThisRoute(expanded: $model.whyExpanded, avoided: model.avoidedRows, focused: model.focusedAvoided) { i in
+                    model.focusedAvoided = model.focusedAvoided == i ? nil : i
+                }
             }
         case let .blocked(rule, type, _):
             blocked(rule: rule, type: type)

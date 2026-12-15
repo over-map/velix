@@ -46,6 +46,23 @@ struct RouteOptionsTests {
         #expect(m.avoidedRows.map(\.name) == ["Viale Piave", "Via Morgagni"])
     }
 
+    /// §3.1: Why open shows the avoided roads too; a tapped road fills the map, with room around it; closing lets go.
+    @Test func mapFitsTheAvoidedRoads() {
+        let o = AppSamples.options()
+        let m = RouteOptionsModel(destination: AppSamples.politecnico, state: .options(o))
+        let piave = o.avoided[0].shape
+        #expect(!m.fitPoints.contains(piave[0]))
+        m.whyExpanded = true
+        #expect(m.fitPoints.contains(piave[0]) && m.fitPoints.contains(o.avoided[1].shape[1]))
+        m.focusedAvoided = 0
+        let fit = m.fitPoints
+        #expect(Array(fit.prefix(2)) == piave && fit.count == 4)
+        let span = (fit.map(\.lat).max()! - fit.map(\.lat).min()!) * 111_320
+        #expect(span >= RouteOptionsModel.focusSpan - 1)
+        m.whyExpanded = false
+        #expect(m.focusedAvoided == nil && !m.fitPoints.contains(piave[0]))
+    }
+
     @Test func blockedCopy() {
         let (why, rule) = RouteOptionsModel.blockedMessage(rule: .noCobbles, rideType: .cargo, destination: "Piazza del Duomo")
         #expect(why == "Every street into Piazza del Duomo has cobbles.")
