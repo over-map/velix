@@ -135,9 +135,11 @@ struct RouteChoiceTests {
     @Test func otherRideTypesScoreTimeAndRulesOnly() {
         let zig = legsRoute((0 ..< 10).map { (($0 % 2 == 0) ? 0 : 90, 200) })
         let a = RouteAnalyzer.analyze(shape: zig.shape, edges: zig.edges, hazards: FakeHazards())
-        // City and MTB (off-road, trails and cars, 12 Dec) weigh more than time and rules.
+        // City and MTB (off-road, trails and cars, 12 Dec) weigh more than time and rules. E-bike (14 Dec) weighs
+        // metres off a lane too, but never turns: the ten here cost nothing.
         for type in RideType.allCases where type != .city && type != .mtb {
-            #expect(RoutePlanner.score(seconds: 600, analysis: a, rules: .defaults(for: type)) == 600)
+            let lanes = type == .ebike ? RoutePlanner.offLaneMeters(a) * RoutePlanner.ebikeOffLaneWeight : 0
+            #expect(abs(RoutePlanner.score(seconds: 600, analysis: a, rules: .defaults(for: type)) - 600 - lanes) < 0.001)
         }
     }
 }

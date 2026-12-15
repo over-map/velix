@@ -185,4 +185,28 @@ struct MTBTrailsTests {
         #expect(RoutePlanner.score(seconds: 3000, analysis: RouteAnalysis(), rules: rules)
                 > RoutePlanner.score(seconds: 2400, analysis: busy, rules: rules))
     }
+
+    @Test func ebikeTradesTimeForCalmRoads() {
+        // Trip 8 (golden, 14 Dec): 2.1 km busy for 3180 s against Fastest's 9.1 km for 2862 s. The calmer one must win.
+        let rules = RuleSet.defaults(for: .ebike)
+        var busy = RouteAnalysis(), calm = RouteAnalysis()
+        busy.busyMeters = 9_149
+        calm.busyMeters = 2_126
+        #expect(RoutePlanner.score(seconds: 3180, analysis: calm, rules: rules)
+                < RoutePlanner.score(seconds: 2862, analysis: busy, rules: rules))
+        // 100 m of big cobbles costs more than a minute.
+        var cobbled = RouteAnalysis()
+        cobbled.bigCobbleMeters = 100
+        #expect(RoutePlanner.score(seconds: 1260, analysis: RouteAnalysis(), rules: rules)
+                < RoutePlanner.score(seconds: 1200, analysis: cobbled, rules: rules))
+        // Turns don't count for an e-bike (it pulls away easily).
+        var twisty = RouteAnalysis()
+        twisty.turns = 20
+        #expect(RoutePlanner.score(seconds: 1200, analysis: twisty, rules: rules)
+                == RoutePlanner.score(seconds: 1200, analysis: RouteAnalysis(), rules: rules))
+        // 1 km less busy road isn't worth 10 more minutes.
+        busy.busyMeters = 1_000
+        #expect(RoutePlanner.score(seconds: 3000, analysis: RouteAnalysis(), rules: rules)
+                > RoutePlanner.score(seconds: 2400, analysis: busy, rules: rules))
+    }
 }

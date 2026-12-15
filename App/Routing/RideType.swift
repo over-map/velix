@@ -20,7 +20,7 @@ enum RideType: String, CaseIterable, Codable, Sendable {
     var bestName: String {
         switch self {
         case .city: "Calmest for city"
-        case .ebike: "Best for e-bike"
+        case .ebike: "Calmest for e-bike"
         case .road: "Smoothest asphalt"
         case .gravel: "Quietest gravel"
         case .mtb: "Most off-road"
