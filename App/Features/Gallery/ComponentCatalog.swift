@@ -56,6 +56,9 @@ enum ComponentCatalog {
         e("WhyThisRoute", "expanded") {
             WhyThisRoute(expanded: .constant(true), avoided: sampleAvoided)
         },
+        e("WhyThisRoute", "focused") {
+            WhyThisRoute(expanded: .constant(true), avoided: sampleAvoided, focused: 0, onSelect: { _ in })
+        },
         e("TransitSuggestionRow", "train") {
             TransitSuggestionRow(mode: .train, title: "Long ride? Hop on the train with your bike",
                                  subtitle: "**21 min faster** · ride to Centrale, train to Monza, ride into the park")

@@ -8,6 +8,10 @@ struct WhyThisRoute: View {
 
     @Binding var expanded: Bool
     var avoided: [Avoided] = []
+    /// The row whose road the map shows (13 Dec critique §3.1); nil: the whole route.
+    var focused: Int?
+    /// A row tapped: the map flies to its road. nil keeps the rows plain text.
+    var onSelect: ((Int) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,7 +28,15 @@ struct WhyThisRoute: View {
             .onChange(of: expanded) { _, open in AccessibilityNotification.Announcement(open ? "Expanded" : "Collapsed").post() }
             if expanded {
                 SectionLabel("Avoided")
-                ForEach(avoided, id: \.self) { AvoidedRow(avoided: $0) }
+                ForEach(Array(avoided.enumerated()), id: \.offset) { i, road in
+                    if let onSelect {
+                        Button { onSelect(i) } label: { AvoidedRow(avoided: road, focused: focused == i, tappable: true) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(focused == i ? "Double-tap to show the whole route." : "Double-tap to show it on the map.")
+                    } else {
+                        AvoidedRow(avoided: road)
+                    }
+                }
             }
         }
     }
@@ -33,6 +45,10 @@ struct WhyThisRoute: View {
 /// AvoidedRow: dashed lilac line, street name, the reason it was avoided.
 struct AvoidedRow: View {
     let avoided: WhyThisRoute.Avoided
+    /// Its road is the one on the map: the selected ink outline of RouteCard.
+    var focused = false
+    /// A row of a list the map follows (WhyThisRoute with `onSelect`).
+    var tappable = false
     var body: some View {
         HStack(spacing: CGFloat.velix.s) {
             AvoidedLineGlyph().frame(width: 32, height: 32)
@@ -42,12 +58,20 @@ struct AvoidedRow: View {
             }
             Spacer(minLength: 0)
         }
+        // Tappable rows keep the outline inside the scrolling list (it clips): an inset, the same focused or not.
+        .padding(.horizontal, tappable ? CGFloat.velix.xs : 0)
         .padding(.vertical, CGFloat.velix.s)
         .frame(minHeight: 64)
+        .contentShape(Rectangle())
         .overlay(alignment: .top) { Rectangle().fill(Color.velix.line).frame(height: 1) }
+        .overlay {
+            if focused {
+                RoundedRectangle(cornerRadius: CGFloat.velix.radius.card).strokeBorder(Color.velix.ink, lineWidth: 2)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Avoided: \(avoided.name), \(avoided.reason)")
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityAddTraits(focused ? [.isStaticText, .isSelected] : .isStaticText)
     }
 }
 

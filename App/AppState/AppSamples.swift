@@ -52,8 +52,10 @@ enum AppSamples {
                             fastestLine: single ? nil : (rideType == .cargo ? "9 min quicker · cobbles, mixed traffic, a kerb at Piazza Bacone"
                                                          : "5 min quicker · 300 m cobbles on Via Morgagni, busy Corso Buenos Aires"),
                             litLine: lit ? "Lit streets only: avoids 2 dark park paths, +2 min" : nil,
-                            avoided: single ? [] : [AvoidedRoad(name: "Viale Piave", meters: 400, reason: "Rails along lane", shape: []),
-                                                   AvoidedRoad(name: "Via Morgagni", meters: 300, reason: "Cobbles 300 m", shape: [])],
+                            avoided: single ? [] : [AvoidedRoad(name: "Viale Piave", meters: 400, reason: "Rails along lane",
+                                                               shape: [LatLon(lat: 45.4745, lon: 9.2040), LatLon(lat: 45.4712, lon: 9.2060)]),
+                                                   AvoidedRoad(name: "Via Morgagni", meters: 300, reason: "Cobbles 300 m",
+                                                               shape: [LatLon(lat: 45.4790, lon: 9.2075), LatLon(lat: 45.4805, lon: 9.2105)])],
                             unavoidable: [], rounds: 1, milliseconds: 420)
     }
 

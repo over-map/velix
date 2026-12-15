@@ -26,7 +26,10 @@ final class RouteOptionsModel {
     private(set) var followVias: [LatLon] = []
     private(set) var approachMeters = 0.0
     var fastestSelected = false
-    var whyExpanded = false
+    /// Why this route open: the map shows the avoided roads too; closing it lets go of a focused road.
+    var whyExpanded = false { didSet { if !whyExpanded { focusedAvoided = nil } } }
+    /// The avoided road tapped in Why this route (index in `avoidedRows`): the map flies to it (13 Dec critique §3.1).
+    var focusedAvoided: Int?
     /// Bike + transit (M8): the first run still caught and the next ones of the same pair, when a trigger fires.
     private(set) var transit: [TransitPlan] = []
     var transitSelected = false
@@ -247,11 +250,27 @@ final class RouteOptionsModel {
             return p.rideIn.analysis.shape + p.stops.map(\.stop.location) + p.rideOut.analysis.shape + [destination.location]
         }
         switch state {
-        case let .options(o): return o.best.analysis.shape + (o.fastest?.analysis.shape ?? []) + (follow == nil ? [destination.location] : [])
+        case let .options(o):
+            if let i = focusedAvoided, o.avoided.indices.contains(i), !o.avoided[i].shape.isEmpty {
+                return Self.around(o.avoided[i].shape)
+            }
+            let avoided = whyExpanded ? o.avoided.flatMap(\.shape) : []
+            return o.best.analysis.shape + (o.fastest?.analysis.shape ?? []) + avoided + (follow == nil ? [destination.location] : [])
         case let .blocked(_, _, closest?): return closest.analysis.shape
         default: return []
         }
     }
+
+    /// A road and at least ``focusSpan`` around its middle, so a short street shows where it is.
+    static func around(_ shape: [LatLon]) -> [LatLon] {
+        let lats = shape.map(\.lat), lons = shape.map(\.lon)
+        let c = LatLon(lat: (lats.min()! + lats.max()!) / 2, lon: (lons.min()! + lons.max()!) / 2)
+        let dLat = focusSpan / 2 / 111_320, dLon = dLat / cos(c.lat * .pi / 180)
+        return shape + [LatLon(lat: c.lat - dLat, lon: c.lon - dLon), LatLon(lat: c.lat + dLat, lon: c.lon + dLon)]
+    }
+
+    /// Metres shown around a focused avoided road, at the least (about zoom 16 on an iPhone).
+    static let focusSpan = 600.0
 
     /// S3f copy: "Every street into Piazza del Duomo has cobbles. No cobbles is on for Cargo / kids."
     static func blockedMessage(rule: Rule, rideType: RideType, destination: String) -> (String, String) {
