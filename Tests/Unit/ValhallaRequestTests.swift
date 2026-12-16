@@ -53,9 +53,9 @@ struct ValhallaRequestTests {
             return try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
         }
         var rules = RuleSet.defaults(for: .city)
-        #expect((try body(rules)["date_time"] as? [String: Any])?["type"] as? Int == 0)
-        rules.respectOneways = true
         #expect(try body(rules)["date_time"] == nil)
+        rules.respectOneways = false
+        #expect((try body(rules)["date_time"] as? [String: Any])?["type"] as? Int == 0)
     }
 
     @Test func asksForOsrmWithBannerAndVoiceInstructions() throws {

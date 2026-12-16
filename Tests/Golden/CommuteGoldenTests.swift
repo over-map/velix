@@ -24,10 +24,14 @@ struct CommuteGoldenTests {
     /// Filippo's trip: south Milan → Piazza Santo Stefano. With walking stretches on (City), Best is his own route
     /// (Patellani → Oriani → Giardino Oriana Fallaci → Quadronno → Via Gaetano Pini → Calimero → Sforza → Laghetto,
     /// 20 Oct); Fastest is its own card through Ripamonti and Porta Romana, walking stretches on or off.
+    /// His route rides contraflow streets OSM doesn't tag, so it's checked with "Respect one-way streets" off (on by
+    /// default since 16 Dec): the switch must still give it.
     @Test func southMilanToSantoStefano() async throws {
         let planner = try #require(GoldenPack.planner).get()
         let from = LatLon(lat: 45.448, lon: 9.196), to = LatLon(lat: 45.4621338, lon: 9.194385)
-        var walking = RuleSet.defaults(for: .city)
+        var free = RuleSet.defaults(for: .city)
+        free.respectOneways = false
+        var walking = free
         walking.enabled.insert(.walkingStretches)
         guard case let .options(o) = try await planner.plan(from: from, to: to, rules: walking) else { Issue.record("no options"); return }
         let names = Set(o.best.analysis.edges.compactMap(\.name))
@@ -36,7 +40,7 @@ struct CommuteGoldenTests {
         #expect(!names.contains("Via Bianca di Savoia"))
         #expect(o.best.analysis.meters(.cobbles) < 40)
         for plan in [o, try await { () async throws -> RouteOptions? in
-            if case let .options(d) = try await planner.plan(from: from, to: to, rules: .defaults(for: .city)) { return d }
+            if case let .options(d) = try await planner.plan(from: from, to: to, rules: free) { return d }
             return nil
         }()].compactMap({ $0 }) {
             let fastest = try #require(plan.fastest, "Fastest must have its own card")

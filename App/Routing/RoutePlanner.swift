@@ -83,7 +83,7 @@ struct RoutePlanner: Sendable {
                                         phase: "fastest")
         let free = try await planOnce(from: origin, to: destination, heading: heading, rules: rules, fastest: fastest)
         guard !rules.respectOneways, needsOnewayCheck(free, rules: rules) else { return free }
-        // One-ways ridden both ways (default) can lead Best into rule-breaking stretches the rounds don't clear:
+        // One-ways ridden both ways (switch off in You) can lead Best into rule-breaking stretches the rounds don't clear:
         // plan once more following one-ways for Best and keep the better (never worse than before the setting
         // existed). Fastest stays the free one: pure fastest, whatever Best needed (south Milan → Ripamonti, 20 Oct).
         var strictRules = rules

@@ -14,8 +14,10 @@ struct AppState: Codable, Equatable, Sendable {
     /// You → Offline map: Map without signal. Off by default (Filippo, 24 Nov: routing only, the map online); `nil`
     /// until chosen, see ``offlineMap(stored:mapsInstalled:)``.
     var offlineMap: Bool?
-    /// You → Routing: follow one-way restrictions (default off, Filippo 18 Oct).
-    var respectOneways = false
+    /// You → Routing: follow one-way restrictions. On by default (Filippo, 16 Dec: riding against a one-way is illegal
+    /// in most of Europe). A new key: the old `respectOneways` was stored as `false` by every install, chosen or not,
+    /// so it's left unread and every rider starts with one-ways followed.
+    var followOneways = true
     /// Map sheet: the map's light or dark style (Auto follows the phone).
     var mapAppearance: MapAppearance = .auto
 
@@ -32,7 +34,7 @@ struct AppState: Codable, Equatable, Sendable {
         recents = (try? c.decode([Place].self, forKey: .recents)) ?? []
         packAutoUpdate = try c.decodeIfPresent(Bool.self, forKey: .packAutoUpdate) ?? true
         offlineMap = try c.decodeIfPresent(Bool.self, forKey: .offlineMap)
-        respectOneways = try c.decodeIfPresent(Bool.self, forKey: .respectOneways) ?? false
+        followOneways = try c.decodeIfPresent(Bool.self, forKey: .followOneways) ?? true
         mapAppearance = (try? c.decode(MapAppearance.self, forKey: .mapAppearance)) ?? .auto
     }
 
@@ -47,7 +49,7 @@ struct AppState: Codable, Equatable, Sendable {
         var set = RuleSet.defaults(for: type)
         if let enabled = rules[type] { set.enabled = enabled }
         set.litStreetsOnly = litStreetsOnly
-        set.respectOneways = respectOneways
+        set.respectOneways = followOneways
         return set
     }
 
