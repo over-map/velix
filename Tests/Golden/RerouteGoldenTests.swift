@@ -29,7 +29,9 @@ struct RerouteGoldenTests {
 
     @Test func aFastestRideReroutesOnTheFastest() async throws {
         let planner = try #require(GoldenPack.planner).get()
-        let provider = PlannedRouteProvider(planner: planner, rules: .defaults(for: .city), choice: .fastest)
+        var free = RuleSet.defaults(for: .city)
+        free.respectOneways = false   // Fastest via Ripamonti rides a contraflow stretch (one-ways followed since 16 Dec)
+        let provider = PlannedRouteProvider(planner: planner, rules: free, choice: .fastest)
         let here = UserLocation(clCoordinateLocation2D: .init(latitude: 45.448, longitude: 9.196))   // south Milan
         let to = Waypoint(coordinate: GeographicCoordinate(lat: 45.4621338, lng: 9.194385), kind: .break)
         _ = try await provider.getRoutes(userLocation: here, waypoints: [to])
