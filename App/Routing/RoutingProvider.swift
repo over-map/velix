@@ -40,7 +40,7 @@ struct RideProfile: Sendable, Decodable, Equatable {
         } else {
             options["avoid_bad_surfaces"] = .number(0.5)
         }
-        // One-way streets (Filippo, 18 Oct): ridden both ways by default; "Respect one-way streets" in You turns it off.
+        // One-way streets: followed by default (Filippo, 16 Dec); "Respect one-way streets" off in You rides them both ways.
         var fastestOptions = fastest.costingOptions
         if !rules.respectOneways {
             options["ignore_oneways"] = .bool(true)

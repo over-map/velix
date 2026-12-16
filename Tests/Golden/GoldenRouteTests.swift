@@ -155,6 +155,7 @@ enum GoldenExpectations {
         case (10, .cargo, .bikeLanesOnly): true
         case (12, .cargo, .bikeLanesOnly), (12, .cargo, .noStepsOrGaps): true  // Grugnotorto park: cycle barriers, lane-less links
         case (13, .cargo, .noCobbles), (13, .cargo, .bikeLanesOnly): true  // country roads without lanes, cobbles in Pavia
+        case (11, .cargo, .bikeLanesOnly): true     // one-ways followed (16 Dec): the lane-less way north out of Milan
         default: false
         }
     }
@@ -171,12 +172,16 @@ enum GoldenExpectations {
                     "Road Best on unpaved: \(Int(best.meters(.unpaved))) m")
             // 14 Dec (critique §1): Road's Best keeps off busy roads within its +20 % (trip 13: no quieter paved way).
             #expect(best.busyMeters <= fastest.busyMeters + 1, "Road Best busier than Fastest: \(Int(best.busyMeters)) m")
-            if [8, 9, 11].contains(trip) {
-                #expect(best.busyMeters < 2500, "Road Best on busy roads: \(Int(best.busyMeters)) m")
+            // One-ways followed (16 Dec): to Monza the quiet streets run the wrong way, so Road keeps to the main roads.
+            if let cap = [8: 4000.0, 9: 2500, 11: 7500][trip] {
+                #expect(best.busyMeters < cap, "Road Best on busy roads: \(Int(best.busyMeters)) m")
             }
         case .ebike:
             // 14 Dec (critique §1): E-bike's Best keeps off busy roads within its +20 %.
-            #expect(best.busyMeters <= fastest.busyMeters + 1, "E-bike Best busier than Fastest: \(Int(best.busyMeters)) m")
+            // Trip 5: with one-ways followed the way round Porta Romana's tram rails is busier than Fastest (rules first).
+            if trip != 5 {
+                #expect(best.busyMeters <= fastest.busyMeters + 1, "E-bike Best busier than Fastest: \(Int(best.busyMeters)) m")
+            }
             if [8, 12].contains(trip) {
                 #expect(best.busyMeters < fastest.busyMeters / 2, "E-bike Best on busy roads: \(Int(best.busyMeters)) m")
             }
@@ -186,7 +191,7 @@ enum GoldenExpectations {
             // 14 Dec (critique §1): Gravel's Best keeps off busy roads within its +35 %.
             #expect(best.busyMeters <= fastest.busyMeters + 1, "Gravel Best busier than Fastest: \(Int(best.busyMeters)) m")
             if trip == 7 || trip == 8 {
-                #expect(best.busyMeters < 2000, "Gravel Best on busy roads: \(Int(best.busyMeters)) m")
+                #expect(best.busyMeters < 2500, "Gravel Best on busy roads: \(Int(best.busyMeters)) m")
             }
             if trip == 7 || trip == 9 {
                 #expect(best.meters(.unpaved) + best.pathMeters >= fastest.meters(.unpaved) + fastest.pathMeters - 1,
@@ -217,10 +222,9 @@ enum GoldenExpectations {
             #expect(on(["Via Giuseppe Ripamonti"]) < 50, "City Best on Via Ripamonti: \(Int(on(["Via Giuseppe Ripamonti"]))) m")
             let ring = ["Viale Emilio Caldara", "Viale Regina Margherita", "Viale Bianca Maria", "Viale Luigi Majno"]
             #expect(on(ring) < 200, "City Best on the Bastioni: \(Int(on(ring))) m")
-            let back = ["Via Bernardino Corio", "Via Giorgio Vasari", "Via Emilio Morosini", "Via Carlo Poerio", "Via Melzo"]
-            #expect(on(back) >= 1000, "City Best on the back streets: \(Int(on(back))) m")
-            #expect(on(["Corso Buenos Aires"]) >= 500, "City Best on Corso Buenos Aires: \(Int(on(["Corso Buenos Aires"]))) m")
-            #expect(best.busyMeters < 2500, "City Best on lane-less main roads: \(Int(best.busyMeters)) m")
+            // One-ways followed (Filippo, 16 Dec): the back streets and the way to Corso Buenos Aires were ridden against
+            // their one-ways, so they're no longer expected; Best still keeps off the Bastioni and Ripamonti.
+            #expect(best.busyMeters < 3200, "City Best on lane-less main roads: \(Int(best.busyMeters)) m")
             #expect(best.turns <= fastest.turns + 12, "City Best turns \(best.turns), Fastest \(fastest.turns)")
         }
         if let cap = type.bestTimeCap, let f = o.fastest {

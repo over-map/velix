@@ -85,16 +85,25 @@ struct AppStateTests {
         #expect(city.active == [.bikeLanesOnly, .noWalking, .litStreetsOnly])
     }
 
-    @Test func oneWaysAreIgnoredUnlessRespected() throws {
+    @Test func oneWaysAreFollowedUnlessSwitchedOff() throws {
         var s = AppState()
         let city = try RideProfile.load(.city)
-        let free = city.adjusted(for: s.ruleSet(for: .city))
-        #expect(free.best.costingOptions["ignore_oneways"] == .bool(true))
-        #expect(free.fastest.costingOptions["ignore_oneways"] == .bool(true))
-        s.respectOneways = true
         let strict = city.adjusted(for: s.ruleSet(for: .city))
         #expect(strict.best.costingOptions["ignore_oneways"] == nil)
         #expect(strict.fastest.costingOptions["ignore_oneways"] == nil)
+        s.followOneways = false
+        let free = city.adjusted(for: s.ruleSet(for: .city))
+        #expect(free.best.costingOptions["ignore_oneways"] == .bool(true))
+        #expect(free.fastest.costingOptions["ignore_oneways"] == .bool(true))
+    }
+
+    /// Every install stored the old switch as off, chosen or not: it's left unread, so one-ways start followed.
+    @Test func oldOneWaySwitchIsNotCarriedOver() throws {
+        let old = try JSONDecoder().decode(AppState.self, from: Data(#"{"onboarded":true,"respectOneways":false}"#.utf8))
+        #expect(old.followOneways)
+        var s = AppState(); s.followOneways = false
+        let again = try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(s))
+        #expect(!again.followOneways)
     }
 
     @Test func walkingStretchesAreACityRuleOffByDefault() {

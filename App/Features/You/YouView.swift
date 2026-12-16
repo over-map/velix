@@ -116,7 +116,7 @@ struct YouView: View {
     private var routing: some View {
         group("Routing", footnote: "These apply to every ride type. Follow the signs on the street.") {
             RuleToggleRow(title: "Respect one-way streets", subtitle: "Off: one-way streets may be used both ways",
-                          icon: .route, isOn: $app.state.respectOneways, divider: false)
+                          icon: .route, isOn: $app.state.followOneways, divider: false)
         }
     }
 
