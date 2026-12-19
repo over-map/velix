@@ -101,8 +101,13 @@ struct GoldenRouteTests {
         switch plan {
         case .noRoute:
             Issue.record("no route at all for \(trip) \(type)")
-        case let .noRouteMeetsRules(rule, _, _, _):
+        case let .noRouteMeetsRules(rule, _, closest, remaining):
             #expect(rules.active.contains(rule), "blocking rule must be one of the active rules")
+            // Critique §2.3: Start rides the closest route, and the card says what it breaks.
+            let c = try #require(closest, "\(trip) \(type): blocked without a closest route")
+            let line = await MainActor.run { RouteOptionsModel.exceptionLine(blocking: rule, remaining: remaining, analysis: c.analysis) }
+            #expect(!line.isEmpty, "\(trip) \(type): closest route with nothing named")
+            print("[closest] \(trip.id) \(rule.title): \(line)")
             #expect(type == .cargo, "only Cargo / kids is ever blocked")
             #expect(GoldenExpectations.mayBlock(trip: trip.id, type: type, rule: rule),
                     "\(trip) \(type): blocked by \(rule.title), not expected")

@@ -76,4 +76,50 @@ struct RouteOptionsTests {
         #expect(RideSession.distance(184) == "180 m")
         #expect(RideSession.distance(1240) == "1.2 km")
     }
+
+    // MARK: Critique §2.3: a blocked Cargo plan offers its closest route
+
+    @Test func blockedPlanStartsTheClosestRoute() {
+        let m = RouteOptionsModel(destination: AppSamples.duomo, state: AppSamples.blockedDuomo())
+        #expect(m.chosen?.meters == 2200)
+        #expect(m.isClosest)
+        #expect(m.mapRoute?.best.count == 4)
+        let none = RouteOptionsModel(destination: AppSamples.duomo, state: .blocked(rule: .noCobbles, rideType: .cargo, closest: nil))
+        #expect(none.chosen == nil)
+        #expect(!none.isClosest)
+    }
+
+    @Test func closestRouteNamesWhatItBreaks() throws {
+        guard case let .blocked(rule, _, closest?, remaining) = AppSamples.blockedDuomo() else { Issue.record("not blocked"); return }
+        #expect(RouteOptionsModel.closestTitle(closest) == "Closest route · 11 min · 2.2 km")
+        #expect(RouteOptionsModel.exceptionLine(blocking: rule, remaining: remaining, analysis: closest.analysis)
+                == "60 m of cobbles on Via Mercanti · 420 m off bike lanes · 90 m on foot")
+        // The blocking rule goes first and alone gets its street; kilometres past 1 km.
+        let lanesFirst = RouteOptionsModel.exceptionLine(
+            blocking: .bikeLanesOnly,
+            remaining: [RuleViolation(rule: .noCobbles, meters: 60, exclusions: [LatLon(lat: 45.4650, lon: 9.1910)]),
+                        RuleViolation(rule: .bikeLanesOnly, meters: 1425, exclusions: [LatLon(lat: 45.4678, lon: 9.1948)])],
+            analysis: closest.analysis)
+        #expect(lanesFirst == "1.4 km off bike lanes on Via Dante · 60 m of cobbles")
+    }
+
+    @Test func exceptionPhrasesForEveryRule() throws {
+        guard case let .blocked(_, _, closest?, _) = AppSamples.blockedDuomo() else { return }
+        func line(_ rule: Rule, _ m: Double) -> String {
+            RouteOptionsModel.exceptionLine(blocking: .noCobbles, remaining: [RuleViolation(rule: rule, meters: m, exclusions: [])],
+                                            analysis: closest.analysis)
+        }
+        #expect(line(.neverAlongTramRails, 80) == "80 m along tram rails")
+        #expect(line(.pavedOnly, 120) == "120 m of unpaved")
+        #expect(line(.maxGrade6, 625) == "630 m steeper than 6%")
+        #expect(line(.litStreetsOnly, 200) == "200 m of unlit path")
+        #expect(line(.offRoadOnly, 300) == "300 m on roads")
+        #expect(line(.noStepsOrGaps, 12) == "10 m of steps")  // no narrow gaps on this route: metres of steps
+        var a = closest.analysis
+        a.hazards += [RouteHazard(type: .gap, distanceAlong: 900, lengthM: 0, street: "Via Dante", detail: "cycle_barrier", osm: "n1"),
+                      RouteHazard(type: .gap, distanceAlong: 1500, lengthM: 0, street: "Via Dante", detail: "cycle_barrier", osm: "n2")]
+        let gaps = RouteOptionsModel.exceptionLine(blocking: .noStepsOrGaps,
+                                                   remaining: [RuleViolation(rule: .noStepsOrGaps, meters: 2, exclusions: [])], analysis: a)
+        #expect(gaps == "2 narrow gaps")
+    }
 }

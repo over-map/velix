@@ -270,8 +270,8 @@ struct RouteOptionsView: View {
                     model.focusedAvoided = model.focusedAvoided == i ? nil : i
                 }
             }
-        case let .blocked(rule, type, _):
-            blocked(rule: rule, type: type)
+        case let .blocked(rule, type, closest, remaining):
+            blocked(rule: rule, type: type, closest: closest, remaining: remaining)
         case .noRoute:
             message(icon: .routeOff, title: "No route to \(model.destination.name)",
                     text: "Velix couldn’t find a way by bike. Try a nearby street or landmark.")
@@ -283,7 +283,7 @@ struct RouteOptionsView: View {
         }
     }
 
-    private func blocked(rule: Rule, type: RideType) -> some View {
+    private func blocked(rule: Rule, type: RideType, closest: RouteOption?, remaining: [RuleViolation]) -> some View {
         let (why, ruleLine) = RouteOptionsModel.blockedMessage(rule: rule, rideType: type, destination: model.destination.name)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: CGFloat.velix.s) {
@@ -296,6 +296,23 @@ struct RouteOptionsView: View {
                 }
             }
             .padding(.bottom, CGFloat.velix.xs)
+            if let closest {
+                // Critique §2.3: the nearest miss, with what it breaks; Start rides it.
+                Rectangle().fill(Color.velix.line).frame(height: 1)
+                let line = RouteOptionsModel.exceptionLine(blocking: rule, remaining: remaining, analysis: closest.analysis)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(RouteOptionsModel.closestTitle(closest)).velixType(.rowTitle)
+                    if !line.isEmpty {
+                        Text(line).velixType(.rowSubtitle).foregroundStyle(Color.velix.ink2)
+                    }
+                }
+                .padding(.leading, 22 + CGFloat.velix.s)
+                .padding(.vertical, CGFloat.velix.xs)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Format.spoken([RouteOptionsModel.closestTitle(closest), line].filter { !$0.isEmpty }
+                    .joined(separator: ". ")))
+            }
             Rectangle().fill(Color.velix.line).frame(height: 1)
             ChevronRow(title: "Change rules in You", action: onEditRules)
         }
@@ -328,7 +345,8 @@ struct RouteOptionsView: View {
             if model.follow != nil, let option = model.chosen { return onStartFollow(option, model.destination, model.followVias) }
             if let option = model.chosen { onStart(option, model.fastestSelected ? .fastest : .best, model.options?.avoided ?? []) }
         }
-        .accessibilityLabel(ready ? "Start riding to \(model.destination.name)"
+        .accessibilityLabel(ready ? (model.isClosest ? "Start riding the closest route to \(model.destination.name)"
+                                                     : "Start riding to \(model.destination.name)")
                                   : app.pack.isReady ? "Start, dimmed" : "Start, dimmed, routes start when the download is done")
     }
 }
