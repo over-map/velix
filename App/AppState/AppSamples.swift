@@ -31,6 +31,28 @@ enum AppSamples {
                            seconds: minutes * 60, meters: km * 1000, analysis: a, exclusions: [])
     }
 
+    // MARK: S3f blocked, with the closest route (critique §2.3): Porta Venezia → Piazza del Duomo, Cargo / kids
+
+    static let duomo = Place(id: "d", name: "Piazza del Duomo", subtitle: "", kind: .poi, lat: 45.4641, lon: 9.1919)
+
+    /// The closest route ends on Via Mercanti's cobbles; it also leaves the bike lanes and has a short passage on foot.
+    static func blockedDuomo() -> RouteOptionsModel.State {
+        let shape = [portaVenezia, LatLon(lat: 45.4700, lon: 9.1990), LatLon(lat: 45.4655, lon: 9.1905), duomo.location]
+        var a = RouteAnalysis(shape: shape, edges: [
+            RouteEdge(wayId: 1, lengthKm: 1.2, names: ["Corso Venezia"], beginShapeIndex: 0, endShapeIndex: 1),
+            RouteEdge(wayId: 2, lengthKm: 0.9, names: ["Via Dante"], beginShapeIndex: 1, endShapeIndex: 2),
+            RouteEdge(wayId: 3, lengthKm: 0.1, names: ["Via Mercanti"], beginShapeIndex: 2, endShapeIndex: 3),
+        ])
+        a.lengthM = 2200
+        a.hazards = [RouteHazard(type: .cobbles, distanceAlong: 2120, lengthM: 60, street: "Via Mercanti", detail: "", osm: "w3")]
+        let closest = RouteOption(costing: RoutingProfile(costing: "bicycle", costingOptions: [:]), osrmJSON: "{}",
+                                  seconds: 11 * 60, meters: 2200, analysis: a, exclusions: [])
+        let remaining = [RuleViolation(rule: .noCobbles, meters: 60, exclusions: [LatLon(lat: 45.4650, lon: 9.1910)]),
+                         RuleViolation(rule: .bikeLanesOnly, meters: 420, exclusions: []),
+                         RuleViolation(rule: .noWalking, meters: 90, exclusions: [])]
+        return .blocked(rule: .noCobbles, rideType: .cargo, closest: closest, remaining: remaining)
+    }
+
     static let bestHazards = [
         RouteHazard(type: .steps, distanceAlong: 200, lengthM: 0, street: "Piazza Oberdan", detail: "12", osm: "n9"),
         RouteHazard(type: .tram, distanceAlong: 300, lengthM: 0, street: "Piazza Oberdan", detail: "", osm: "n1"),

@@ -8,8 +8,9 @@ final class RouteOptionsModel {
     enum State {
         case computing
         case options(RouteOptions)
-        /// Cargo / kids (strict): no way meets every rule (S3f).
-        case blocked(rule: Rule, rideType: RideType, closest: RouteOption?)
+        /// Cargo / kids (strict): no way meets every rule (S3f). `closest` is the planner's nearest miss, which Start rides
+        /// with `remaining` named on the card (critique §2.3, Filippo 19 Dec).
+        case blocked(rule: Rule, rideType: RideType, closest: RouteOption?, remaining: [RuleViolation] = [])
         case noRoute
         /// No location fix and no start picked (S1f): the From row picks one.
         case needsLocation
@@ -78,7 +79,8 @@ final class RouteOptionsModel {
                 #endif
                 state = .options(o)
                 await planTransit(app: app, from: origin, bike: o)
-            case let .noRouteMeetsRules(rule, type, closest, _): state = .blocked(rule: rule, rideType: type, closest: closest)
+            case let .noRouteMeetsRules(rule, type, closest, remaining):
+                state = .blocked(rule: rule, rideType: type, closest: closest, remaining: remaining)
             case .noRoute: state = .noRoute
             }
         } catch EngineHost.Failure.noPack {
@@ -188,8 +190,12 @@ final class RouteOptionsModel {
 
     var options: RouteOptions? { if case let .options(o) = state { o } else { nil } }
 
-    /// The route Start rides: Best, or Fastest when its card is selected.
+    /// Start rides the closest route of a blocked plan (critique §2.3).
+    var isClosest: Bool { if case .blocked(_, _, _?, _) = state { true } else { false } }
+
+    /// The route Start rides: Best, Fastest when its card is selected, or a blocked plan's closest route.
     var chosen: RouteOption? {
+        if case let .blocked(_, _, closest, _) = state { return closest }
         guard let o = options else { return nil }
         return fastestSelected ? (o.fastest ?? o.best) : o.best
     }
@@ -234,11 +240,9 @@ final class RouteOptionsModel {
                                      endName: destination.name)
             }
             return MapRouteModel(options: o, endName: destination.name)
-        case let .blocked(_, _, closest?):
-            var m = MapRouteModel(best: [], alternatives: [closest.analysis.shape], endName: destination.name)
-            m.start = closest.analysis.shape.first
-            m.end = destination.location
-            return m
+        case let .blocked(_, _, closest?, _):
+            // The closest route is the one Start rides: drawn as the route, with its hazards (cobbles, gaps).
+            return MapRouteModel(best: closest.analysis.shape, hazards: closest.analysis.hazards, endName: destination.name)
         default:
             return nil
         }
@@ -256,7 +260,7 @@ final class RouteOptionsModel {
             }
             let avoided = whyExpanded ? o.avoided.flatMap(\.shape) : []
             return o.best.analysis.shape + (o.fastest?.analysis.shape ?? []) + avoided + (follow == nil ? [destination.location] : [])
-        case let .blocked(_, _, closest?): return closest.analysis.shape
+        case let .blocked(_, _, closest?, _): return closest.analysis.shape
         default: return []
         }
     }
@@ -271,6 +275,59 @@ final class RouteOptionsModel {
 
     /// Metres shown around a focused avoided road, at the least (about zoom 16 on an iPhone).
     static let focusSpan = 600.0
+
+    /// S3f closest route: "Closest route · 18 min · 3.8 km".
+    static func closestTitle(_ option: RouteOption) -> String {
+        "Closest route · \(RouteRide.duration(option.seconds)) · \(Format.km(option.meters))"
+    }
+
+    /// What the closest route breaks, blocking rule first and named by its street: "26 m of cobbles on Via Gombito ·
+    /// 720 m off bike lanes · 370 m on foot" (new copy, Filippo 19 Dec).
+    static func exceptionLine(blocking: Rule, remaining: [RuleViolation], analysis a: RouteAnalysis) -> String {
+        let ordered = remaining.filter { $0.rule == blocking } + remaining.filter { $0.rule != blocking }
+        return ordered.enumerated().compactMap { i, v in
+            exception(v, street: i == 0 ? street(at: v.exclusions.first, in: a) : nil, in: a)
+        }.joined(separator: " · ")
+    }
+
+    private static func exception(_ v: RuleViolation, street: String?, in a: RouteAnalysis) -> String? {
+        let d = DifferenceCopy.distance(v.meters)
+        let on = street.map { " on \($0)" } ?? ""
+        switch v.rule {
+        case .noCobbles: return "\(d) of cobbles\(on)"
+        case .neverAlongTramRails: return "\(d) along tram rails\(on)"
+        case .pavedOnly: return "\(d) of unpaved\(on)"
+        case .maxGrade6: return "\(d) steeper than 6%\(on)"
+        case .bikeLanesOnly: return "\(d) off bike lanes\(on)"
+        case .litStreetsOnly: return "\(d) of unlit path\(on)"
+        case .offRoadOnly: return "\(d) on roads\(on)"
+        case .noWalking: return "\(d) on foot\(on)"
+        case .walkingStretches: return nil
+        case .noStepsOrGaps:
+            // RuleChecker counts each narrow gap as 1 m on top of the metres of steps.
+            let tol = RuleChecker.endpointTolerance
+            let gaps = a.hazards.filter {
+                $0.type == .gap && RuleChecker.isNarrowGap($0.detail) && $0.distanceAlong > tol && $0.distanceAlong < a.lengthM - tol
+            }.count
+            let gapCount = min(gaps, Int(v.meters.rounded())), steps = v.meters - Double(gapCount)
+            var parts: [String] = []
+            if steps >= 1 { parts.append("\(DifferenceCopy.distance(steps)) of steps") }
+            if gapCount == 1 { parts.append("a narrow gap") } else if gapCount > 1 { parts.append("\(gapCount) narrow gaps") }
+            guard !parts.isEmpty else { return nil }
+            return parts.joined(separator: " · ") + on
+        }
+    }
+
+    /// The street under a point of the route (an offending segment's middle, or a barrier).
+    static func street(at p: LatLon?, in a: RouteAnalysis) -> String? {
+        guard let p, a.shape.count > 1 else { return nil }
+        // The nearest segment, then the edge it belongs to (a shape point alone may sit between two streets).
+        let k = (0 ..< a.shape.count - 1).min {
+            Geo.distance(from: p, toSegment: a.shape[$0], a.shape[$0 + 1]).meters
+                < Geo.distance(from: p, toSegment: a.shape[$1], a.shape[$1 + 1]).meters
+        }!
+        return a.edges.first { $0.beginShapeIndex <= k && k + 1 <= $0.endShapeIndex }?.name.flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     /// S3f copy: "Every street into Piazza del Duomo has cobbles. No cobbles is on for Cargo / kids."
     static func blockedMessage(rule: Rule, rideType: RideType, destination: String) -> (String, String) {

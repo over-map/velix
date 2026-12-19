@@ -168,8 +168,10 @@ final class ScreenSnapshotTests: XCTestCase {
         check(s3(.options(AppSamples.options()), why: true), named: "S3b-why")
         check(s3(.options(AppSamples.options(single: true)),
                  place: Place(id: "c", name: "Milano Centrale", subtitle: "", kind: .station, lat: 45.4859, lon: 9.204)), named: "S3c-single")
-        check(s3(.blocked(rule: .noCobbles, rideType: .cargo, closest: nil), rideType: .cargo,
-                 place: Place(id: "d", name: "Piazza del Duomo", subtitle: "", kind: .poi, lat: 45.4641, lon: 9.1919)), named: "S3f-blocked")
+        check(s3(AppSamples.blockedDuomo(), rideType: .cargo, place: AppSamples.duomo), named: "S3f-blocked")
+        // No closest route at all: the card alone, Start dimmed.
+        check(s3(.blocked(rule: .noCobbles, rideType: .cargo, closest: nil), rideType: .cargo, place: AppSamples.duomo),
+              named: "S3f-blockedNoClosest")
         check(s3(.options(AppSamples.monzaOptions()), place: AppSamples.villaReale, transit: AppSamples.monzaTransit()),
               named: "S3d-transitRow")
         check(s3(.options(AppSamples.monzaOptions()), place: AppSamples.villaReale, transit: AppSamples.monzaTransit(), transitSelected: true),
