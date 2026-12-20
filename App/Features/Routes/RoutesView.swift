@@ -57,6 +57,11 @@ struct RoutesView: View {
             }
         }
         .onChange(of: app.pack.installed.map(\.pack)) { model.search(model.area) }   // a region downloaded here
+        // Every 200 m, not every fix: the keys stay put and the cards don't redraw as the rider walks around.
+        .onChange(of: app.location.coordinate, initial: true) { _, at in
+            guard loadsOnAppear, let at else { return }
+            if model.here.map({ Geo.distance($0, at) > 200 }) ?? true { model.here = at }
+        }
         .task {
             guard loadsOnAppear else { return }
             model.load(store: { app.routeStore(at: $0) }, inside: { app.packContains($0) })

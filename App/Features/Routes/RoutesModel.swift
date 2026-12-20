@@ -34,6 +34,8 @@ final class RoutesModel {
     /// A search has run: before it, the sheet shows placeholders, not "No routes in this area" (13 Dec critique: the
     /// empty state flashed while the tab opened).
     private(set) var searched = false
+    /// The rider's position: the cards say how far each route is, and the map keeps key tiles off the puck.
+    var here: LatLon?
 
     /// The cycle routes of the region holding a point (each downloaded region has its own).
     private var storeAt: (LatLon) -> RouteStore? = { _ in nil }
@@ -163,11 +165,33 @@ final class RoutesModel {
         let climb = r.climb.map { "+\(Int($0.rounded()))" } ?? ""
         return RouteSummary(key: key, name: r.name, km: Format.km(r.meters), eurovelo: r.eurovelo, network: r.networkName, note: r.note,
                             mix: RouteSummary.mix(r.mix, paved: r.pavedShare), description: r.description, climb: climb,
-                            time: RouteRide.duration(rideType.time(meters: r.meters, climb: r.climb ?? 0)), rideType: rideType)
+                            time: RouteRide.duration(rideType.time(meters: r.meters, climb: r.climb ?? 0)), rideType: rideType,
+                            meta: Self.meta(r, from: here))
     }
+
+    /// The card's second line (13 Dec critique §3.5: what a sport rider picks on): "6.4 km away · One way · +120 m".
+    /// Distance to the nearest point of the route (left out without a position), loop or one way, climb (left out on
+    /// packs without it).
+    nonisolated static func meta(_ r: CycleRoute, from here: LatLon?) -> String {
+        var parts: [String] = []
+        if let here, r.line.count > 1 {
+            let d = zip(r.line, r.line.dropFirst()).map { Geo.distance(from: here, toSegment: $0, $1).meters }.min() ?? .infinity
+            parts.append(d < hereMeters ? "Here" : (d < 1000 ? DifferenceCopy.distance(d) : Format.km(d)) + " away")
+        }
+        if let a = r.line.first, let b = r.line.last {
+            parts.append(Geo.distance(a, b) < loopMeters ? "Loop" : "One way")
+        }
+        if let climb = r.climb { parts.append(climb < flatMeters ? "Flat" : "+\(Int(climb.rounded())) m") }
+        return parts.joined(separator: " · ")
+    }
+
+    nonisolated static let hereMeters = 300.0
+    nonisolated static let loopMeters = 500.0
+    nonisolated static let flatMeters = 20.0
 
     var mapRoute: MapRouteModel {
         var m = MapRouteModel(best: [])
+        m.keyAvoid = here
         m.listed = results.map { r in
             let state: MapRouteModel.Listed.State = selected == nil ? (r.id == focus ? .focus : .plain) : (r.id == selected ? .focus : .grey)
             return .init(id: r.id, key: key(of: r.id), line: r.line, pieces: r.pieces, state: state)
