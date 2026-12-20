@@ -250,3 +250,54 @@ struct RouteRideTests {
         #expect(ahead == Array(vias[3...]))
     }
 }
+
+/// Critique §3.5: the card's second line, and every key on the map.
+struct RouteCardMetaTests {
+    static func route(_ line: [LatLon], climb: Double?) -> CycleRoute {
+        CycleRoute(id: 1, kind: .bicycle, network: "rcn", name: "R", ref: "", eurovelo: nil, meters: Geo.length(line), pavedShare: 1,
+                   mix: nil, climb: climb, descent: climb, description: "", from: "", to: "", line: line, pieces: [line])
+    }
+
+    /// 45.40,9.10 → 45.50,9.10, about 11 km north.
+    static let oneWay = [LatLon(lat: 45.40, lon: 9.10), LatLon(lat: 45.45, lon: 9.10), LatLon(lat: 45.50, lon: 9.10)]
+
+    @Test func distanceToTheNearestPointShapeAndClimb() {
+        let r = Self.route(Self.oneWay, climb: 120)
+        // 0.05° east of the middle: ≈ 3.9 km from the line, not from its start.
+        #expect(RoutesModel.meta(r, from: LatLon(lat: 45.45, lon: 9.15)) == "3.9 km away · One way · +120 m")
+        #expect(RoutesModel.meta(r, from: LatLon(lat: 45.45, lon: 9.101)) == "Here · One way · +120 m")
+        #expect(RoutesModel.meta(r, from: LatLon(lat: 45.45, lon: 9.108)) == "620 m away · One way · +120 m")
+        #expect(RoutesModel.meta(r, from: LatLon(lat: 46.45, lon: 9.10)) == "106 km away · One way · +120 m")
+    }
+
+    @Test func loopsFlatAndOlderPacks() {
+        let loop = [LatLon(lat: 45.40, lon: 9.10), LatLon(lat: 45.45, lon: 9.15), LatLon(lat: 45.402, lon: 9.101)]
+        #expect(RoutesModel.meta(Self.route(loop, climb: 12), from: nil) == "Loop · Flat")
+        #expect(RoutesModel.meta(Self.route(Self.oneWay, climb: nil), from: nil) == "One way")
+    }
+
+    @Test func spokenMetaSpellsUnitsOut() {
+        #expect(RouteListCard.spokenMeta("3.9 km away · One way · +120 m") == "3.9 kilometres away, one way, 120 metres of climbing")
+        #expect(RouteListCard.spokenMeta("Here · Loop · Flat") == "here, loop, flat")
+    }
+
+    /// Ten routes leaving one point (a city): every one gets a key, and they spread instead of sitting at a third.
+    @Test func everyListedRouteGetsAKeyAndTheySpread() {
+        let centre = LatLon(lat: 45.46, lon: 9.19)
+        var m = MapRouteModel(best: [])
+        m.listed = (0 ..< 10).map { i in
+            let a = Double(i) * .pi / 5
+            let line = (0 ... 20).map { k in LatLon(lat: centre.lat + 0.01 * Double(k) * sin(a), lon: centre.lon + 0.014 * Double(k) * cos(a)) }
+            return .init(id: Int64(i), key: i + 1, line: line, pieces: [line], state: i == 0 ? .focus : .plain)
+        }
+        m.keyAvoid = centre
+        let keys = m.keyPoints()
+        #expect(keys.map(\.0.key) == Array(1 ... 10))
+        let nearest = keys.map { k in keys.filter { $0.0.key != k.0.key }.map { Geo.distance(k.1, $0.1) }.min() ?? 0 }
+        #expect(nearest.min()! > 3000, "keys at least 3 km apart: \(nearest.map { Int($0) })")
+        #expect(keys.allSatisfy { Geo.distance($0.1, centre) > 3000 }, "off the rider's puck")
+        // A selected route greys the others: only its key.
+        m.listed = m.listed.enumerated().map { i, l in var l = l; l.state = i == 3 ? .focus : .grey; return l }
+        #expect(m.keyPoints().map(\.0.key) == [4])
+    }
+}

@@ -22,6 +22,8 @@ struct MapRouteModel: Equatable, Sendable {
     var rides: [[LatLon]] = []
     /// Routes tab (P7 S7): the listed routes with their key numbers; one in focus, or the others grey (S7c).
     var listed: [Listed] = []
+    /// Routes tab: where the rider is, kept clear of key tiles (their own puck is drawn by the map).
+    var keyAvoid: LatLon?
 
     struct Listed: Equatable {
         enum State: String { case plain = "list", focus, grey = "list-grey" }
@@ -183,10 +185,8 @@ struct MapRouteModel: Equatable, Sendable {
             f.append(point(RuleChecker.point(at: Geo.length(a.shape) / 2, on: a.shape, along: RouteAnalyzer.cumulative(a.shape)),
                            ["role": "avoided-tag", "id": a.id]))
         }
-        for l in listed where l.state != .grey && l.line.count > 1 {
-            // On the longest piece: a third along the chained line can fall on a gap between pieces.
-            let on = l.pieces.max { Geo.length($0) < Geo.length($1) } ?? l.line
-            f.append(point(Self.keyPoint(on.count > 1 ? on : l.line), ["role": "key", "key": l.key, "focus": l.state == .focus]))
+        for (l, at) in keyPoints() {
+            f.append(point(at, ["role": "key", "key": l.key, "focus": l.state == .focus]))
         }
         if let street { f.append(point(street.at, ["role": "street", "id": street.id, "side": street.side.rawValue])) }
         if let puck { f.append(point(puck, ["role": "puck", "heading": heading])) }
@@ -200,9 +200,29 @@ struct MapRouteModel: Equatable, Sendable {
     }
 
     /// Where a route's key tile sits: a third of the way along (clear of the ends, where routes meet).
-    static func keyPoint(_ line: [LatLon]) -> LatLon {
-        RuleChecker.point(at: Geo.length(line) / 3, on: line, along: RouteAnalyzer.cumulative(line))
+    /// Where each listed route's key tile goes (13 Dec critique §3.5), in key order: of the points 1/6 … 5/6 along the
+    /// route's longest piece (the chained line can have gaps between pieces), the one farthest from the keys already
+    /// placed and from the rider. Routes leaving a city all start there; a fixed third put their keys together.
+    func keyPoints() -> [(Listed, LatLon)] {
+        var placed: [LatLon] = keyAvoid.map { [$0] } ?? []
+        var out: [(Listed, LatLon)] = []
+        for l in listed.sorted(by: { $0.key < $1.key }) where l.state != .grey && l.line.count > 1 {
+            let longest = l.pieces.max { Geo.length($0) < Geo.length($1) } ?? l.line
+            let on = longest.count > 1 ? longest : l.line
+            let along = RouteAnalyzer.cumulative(on)
+            let length = Geo.length(on)
+            let candidates = Self.keyFractions.map { RuleChecker.point(at: length * $0, on: on, along: along) }
+            // No other key yet: the classic third along.
+            let best = placed.isEmpty ? candidates[1] : candidates.max { a, b in
+                (placed.map { Geo.distance(a, $0) }.min() ?? 0) < (placed.map { Geo.distance(b, $0) }.min() ?? 0)
+            } ?? candidates[1]
+            placed.append(best)
+            out.append((l, best))
+        }
+        return out
     }
+
+    static let keyFractions: [Double] = [1.0 / 6, 1.0 / 3, 1.0 / 2, 2.0 / 3, 5.0 / 6]
 
     private func line(_ c: [LatLon], _ props: [String: Any]) -> [String: Any] {
         ["type": "Feature", "properties": props, "geometry": ["type": "LineString", "coordinates": c.map { [$0.lon, $0.lat] }]]

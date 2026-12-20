@@ -18180,10 +18180,14 @@
      ],
      "-day"
     ],
-    "icon-padding": 4,
+    "icon-allow-overlap": true,
     "symbol-sort-key": [
-     "get",
-     "key"
+     "-",
+     0,
+     [
+      "get",
+      "key"
+     ]
     ]
    }
   },

@@ -592,10 +592,11 @@ function style(name, mode) {
       'text-optional': true, 'symbol-sort-key': 2 },
     paint: { 'text-color': sat ? '#FFFFFF' : P.lmInk, 'text-halo-color': P.halo, 'text-halo-width': 1.75 } });
   // S7 key tiles (numbered, accent when in focus), drawn by the app (MapImages `key-<n>[-sel]`).
-  // The others give way when they collide (keys near Milan bunch up); the one in focus always shows.
+  // Every key shows, so list and map always match (13 Dec critique §3.5); the app spreads them along their routes
+  // (MapRouteModel.keyPoints). Where two still touch, the lower number is on top.
   add({ id: 'route-key', type: 'symbol', source: 'velix-markers', filter: ['all', role('key'), ['!', ['get', 'focus']]],
-    layout: { 'icon-image': ['concat', 'key-', ['to-string', ['get', 'key']], `-${mode}`], 'icon-padding': 4,
-      'symbol-sort-key': ['get', 'key'] } });
+    layout: { 'icon-image': ['concat', 'key-', ['to-string', ['get', 'key']], `-${mode}`], 'icon-allow-overlap': true,
+      'symbol-sort-key': ['-', 0, ['get', 'key']] } });
   add({ id: 'route-key-focus', type: 'symbol', source: 'velix-markers', filter: ['all', role('key'), ['get', 'focus']],
     layout: { 'icon-image': ['concat', 'key-', ['to-string', ['get', 'key']], '-sel', `-${mode}`], 'icon-allow-overlap': true } });
   // Riding: the next turn's street, on the route just past the turn (app-drawn StreetTag, Filippo 7 Nov). Always shown.
