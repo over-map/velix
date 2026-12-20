@@ -123,3 +123,38 @@ struct RouteOptionsTests {
         #expect(gaps == "2 narrow gaps")
     }
 }
+
+/// Critique §3.2: the long-trip line on the selected card.
+struct TripSummaryTests {
+    private func route(km: Double, climb: Double, carFree: Double = 0, gravel: Double = 0) -> RouteAnalysis {
+        var a = RouteAnalysis()
+        a.lengthM = km * 1000
+        a.climbM = climb
+        a.mix = [.protected: carFree, .unpaved: gravel, .quiet: km * 1000 - carFree - gravel]
+        return a
+    }
+
+    @Test func shortTripsHaveNoLine() {
+        #expect(RouteOptionsModel.tripSummary(route(km: 8, climb: 100, carFree: 4000)) == nil)
+    }
+
+    @Test func climbCarFreeAndGravel() {
+        let s = RouteOptionsModel.tripSummary(route(km: 24, climb: 41.4, carFree: 14_880, gravel: 3000))
+        #expect(s?.text == "+41 m climb · 62% car-free · 3.0 km gravel")
+        #expect(s?.spoken == "41 metres of climbing, 62 percent car-free, 3.0 kilometres of gravel")
+    }
+
+    @Test func flatRoadsOnly() {
+        let s = RouteOptionsModel.tripSummary(route(km: 12, climb: 19, carFree: 500, gravel: 499))
+        #expect(s?.text == "Flat")
+        #expect(s?.spoken == "flat")
+    }
+
+    @MainActor @Test func theCardReadsTheLineAloud() {
+        let s = RouteOptionsModel.tripSummary(route(km: 20, climb: 0, carFree: 10_000))
+        #expect(s?.text == "Flat · 50% car-free")
+        let card = RouteCard.Model(name: "Calmest for city", distance: "20 km", minutes: 70, line: nil, selected: true,
+                                   summary: s?.text, summarySpoken: s?.spoken)
+        #expect(card.spoken == "Calmest for city. 70 minutes, 20 kilometres. Flat, 50 percent car-free.")
+    }
+}

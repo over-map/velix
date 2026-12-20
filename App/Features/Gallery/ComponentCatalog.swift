@@ -46,6 +46,7 @@ enum ComponentCatalog {
         e("RouteCard", "best") { RouteCard(model: .sampleBest) },
         e("RouteCard", "fastest") { RouteCard(model: .sampleFastest) },
         e("RouteCard", "bestAndFastest") { RouteCard(model: .sampleSingle) },
+        e("RouteCard", "longTrip") { RouteCard(model: .sampleLong) },
         e("RouteCard", "computing") { RouteCardSkeleton() },
         e("ComfortMixBar", "large") { ComfortMixBar(mix: sampleMix) },
         e("ComfortMixBar", "compact") { ComfortMixBar(mix: sampleMix, size: .compact) },
