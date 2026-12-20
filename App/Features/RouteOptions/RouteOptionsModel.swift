@@ -215,8 +215,31 @@ final class RouteOptionsModel {
     }
 
     static func card(name: String, option: RouteOption, line: String?, selected: Bool) -> RouteCard.Model {
-        RouteCard.Model(name: name, distance: Format.km(option.meters), minutes: max(1, Int((option.seconds / 60).rounded())),
-                        line: line.map(DifferenceCopy.markup), selected: selected)
+        let summary = selected ? tripSummary(option.analysis) : nil
+        return RouteCard.Model(name: name, distance: Format.km(option.meters), minutes: max(1, Int((option.seconds / 60).rounded())),
+                               line: line.map(DifferenceCopy.markup), selected: selected,
+                               summary: summary?.text, summarySpoken: summary?.spoken)
+    }
+
+    /// Critique §3.2: what a long trip is like, in the Routes detail's words. Over 8 km only, so the commute card
+    /// doesn't grow. "+41 m climb · 62% car-free · 3.0 km gravel"; "Flat" under 20 m; car-free (paved paths and
+    /// separated lanes, the Routes legend's "Car-free paved") left out under 5%; gravel left out under 0.5 km.
+    nonisolated static func tripSummary(_ a: RouteAnalysis) -> (text: String, spoken: String)? {
+        guard a.lengthM > 8_000 else { return nil }
+        var text: [String] = [], spoken: [String] = []
+        let climb = Int(a.climbM.rounded())
+        if climb < 20 {
+            text.append("Flat"); spoken.append("flat")
+        } else {
+            text.append("+\(climb) m climb"); spoken.append("\(climb) metres of climbing")
+        }
+        let carFree = Int((a.meters(.protected) / a.lengthM * 100).rounded())
+        if carFree >= 5 { text.append("\(carFree)% car-free"); spoken.append("\(carFree) percent car-free") }
+        let gravel = a.meters(.unpaved)
+        if gravel >= 500 {
+            text.append("\(Format.km(gravel)) gravel"); spoken.append("\(Format.spoken(Format.km(gravel))) of gravel")
+        }
+        return (text.joined(separator: " · "), spoken.joined(separator: ", "))
     }
 
     /// WhyThisRoute "Avoided": roads Fastest uses and Best doesn't.
