@@ -55,6 +55,7 @@ struct RootView: View {
                       dry ? "would remove" : "removed", records.count, files.count, records.joined(separator: ", "))
             }
             if let place = Self.launchDestination { app.choose(place) }
+            if let types = PlanBench.requested { await PlanBench.run(types, app: app) }
             #endif
         }
     }
