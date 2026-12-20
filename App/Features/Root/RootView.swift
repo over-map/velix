@@ -78,15 +78,15 @@ struct RootView: View {
                 }
                 .ignoresSafeArea(edges: .bottom)
             }
-            if let sheet { RideSheetHost(app: app, sheet: $sheet, kind: sheet, openYou: { self.sheet = nil; tab = .you }) }
             if showDownload { DownloadSheet(pack: app.pack) { showDownload = false } }
             if let route = app.follow {
                 RouteOptionsView(app: app, model: RouteOptionsModel(follow: route),
                                  onClose: { app.follow = nil },
                                  onStart: { _, _, _ in },
                                  onStartFollow: { option, place, vias in app.follow = nil; app.start(option, to: place, follow: vias) },
-                                 onEditRules: { app.follow = nil; tab = .you })
-                    .id("follow-\(route.id)" + app.state.rideType.rawValue)
+                                 onEditRules: { app.follow = nil; tab = .you },
+                                 onRideType: { sheet = .rideType })
+                    .id("follow-\(route.id)")
                     .transition(.velixRise(reduceMotion: reduceMotion))
             }
             if let place = app.preview {
@@ -101,9 +101,18 @@ struct RootView: View {
                                  onClose: { app.destination = nil },
                                  onStart: { app.start($0, choice: $1, avoided: $2, to: place, from: app.origin) },
                                  onStartTransit: { app.startTransit($0, to: place) },
-                                 onEditRules: { app.destination = nil; app.preview = nil; tab = .you })
-                    .id(place.id + app.state.rideType.rawValue + (app.origin?.id ?? ""))
+                                 onEditRules: { app.destination = nil; app.preview = nil; tab = .you },
+                                 onRideType: { sheet = .rideType })
+                    // A new ride type plans again in place (RouteOptionsView's task), not as a new screen (§3.3).
+                    .id(place.id + (app.origin?.id ?? ""))
                     .transition(.velixRise(reduceMotion: reduceMotion))
+            }
+            // Over route options too: its ride-type line opens the same picker (§3.3). Edit rules ends planning, as
+            // route options' own link does.
+            if let sheet {
+                RideSheetHost(app: app, sheet: $sheet, kind: sheet, openYou: {
+                    self.sheet = nil; app.destination = nil; app.preview = nil; app.follow = nil; tab = .you
+                })
             }
         }
         // The ride, then its summary in the same cover (S4 → S6 without a flash of the Ride map).

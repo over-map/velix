@@ -11,6 +11,8 @@ struct RouteOptionsView: View {
     /// Ride this route (S7d): the option, the route's far end and the vias reroutes go back through.
     var onStartFollow: (RouteOption, Place, [LatLon]) -> Void = { _, _, _ in }
     var onEditRules: () -> Void
+    /// The ride-type line: opens the same picker as Ride's chip (13 Dec critique §3.3). Nil: a plain line.
+    var onRideType: (() -> Void)?
     /// Plan when the screen appears (snapshot tests show a fixed state instead).
     var plansOnAppear = true
     @Environment(\.colorScheme) private var scheme
@@ -29,6 +31,8 @@ struct RouteOptionsView: View {
     /// The top bar's Search: where the route starts, or a new destination.
     @State private var picking: SearchPurpose?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The first plan has run: a later ride-type change plans again.
+    @State private var planned = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -42,11 +46,17 @@ struct RouteOptionsView: View {
             }
             .ignoresSafeArea(edges: .bottom)
         }
-        .task {
-            if plansOnAppear, case .computing = model.state { await model.plan(app: app) }
+        // First plan, then again in place whenever the ride type changes (the picker over this screen, §3.3).
+        .task(id: app.state.rideType) {
+            guard plansOnAppear else { return }
+            let first = !planned
+            planned = true
+            // On appear only a model still computing plans; later, plan() shows computing itself.
+            if first, !model.isComputing { return }
+            await model.plan(app: app)
             #if DEBUG
             // `-start-ride`: Start on the bike route as soon as it is planned (measurements, recordings).
-            if ProcessInfo.processInfo.arguments.contains("-start-ride"), let option = model.chosen {
+            if first, ProcessInfo.processInfo.arguments.contains("-start-ride"), let option = model.chosen {
                 onStart(option, .best, model.options?.avoided ?? [])
             }
             #endif
@@ -120,14 +130,32 @@ struct RouteOptionsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.destination.name).velixType(VelixType.title2.sized(24, lineHeight: 28)).foregroundStyle(Color.velix.ink)
                     .lineLimit(2).accessibilityAddTraits(.isHeader)
-                HStack(spacing: 6) {
-                    VelixIconView(app.state.rideType.glyph, size: 18)
-                    Text(app.state.rideType.name + (app.litStreetsOnly ? " · lit streets only" : "")).velixType(.label)
-                }
-                .foregroundStyle(Color.velix.ink2)
+                rideTypeLine
             }
             Spacer()
             SheetCloseButton(action: onClose)
+        }
+    }
+
+    /// "City · lit streets only"; with `onRideType` a button (chevron) that opens the ride-type picker (§3.3).
+    @ViewBuilder private var rideTypeLine: some View {
+        let type = app.state.rideType
+        let line = HStack(spacing: 6) {
+            VelixIconView(type.glyph, size: 18)
+            Text(type.name + (app.litStreetsOnly ? " · lit streets only" : "")).velixType(.label)
+            if onRideType != nil { VelixIconView(.chevronDown, size: 16) }
+        }
+        .foregroundStyle(Color.velix.ink2)
+        if let onRideType {
+            Button(action: onRideType) {
+                line.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -11)   // 44 pt to touch (P8) in the line's own height
+            .accessibilityLabel("Ride type: \(type.name)" + (app.litStreetsOnly ? ", lit streets only" : ""))
+            .accessibilityHint("Double-tap to change the ride type.")
+        } else {
+            line
         }
     }
 

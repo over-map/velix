@@ -21,6 +21,7 @@ final class RouteOptionsModel {
     /// S3 "From": where the route starts (nil: the phone's position, with its heading).
     let origin: Place?
     private(set) var state: State = .computing
+    var isComputing: Bool { if case .computing = state { true } else { false } }
     /// Ride this route (P7 S7d): the cycle route, joined at its nearer end; one card, no Fastest, no transit.
     let follow: CycleRoute?
     private(set) var followLeg: RouteRide.Leg?

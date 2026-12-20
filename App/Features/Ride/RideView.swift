@@ -219,7 +219,10 @@ struct RideSheetHost: View {
             Group {
                 switch kind {
                 case .rideType:
-                    RideTypePicker(selected: $app.state.rideType, onClose: { sheet = nil }, onEditRules: openYou)
+                    // A pick closes the sheet: chip → tile is the whole switch (13 Dec critique §3.3).
+                    RideTypePicker(selected: Binding(get: { app.state.rideType },
+                                                     set: { app.state.rideType = $0; sheet = nil }),
+                                   onClose: { sheet = nil }, onEditRules: openYou)
                 case .mapStyle:
                     MapStyleSheet(rideType: app.state.rideType, style: $app.mapStyle, bikeLanes: $app.bikeLanes,
                                   transitLines: $app.transitLines, appearance: $app.state.mapAppearance, onClose: { sheet = nil })
