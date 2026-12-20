@@ -187,6 +187,7 @@ enum GoldenExpectations {
 
     static func check(trip: Int, type: RideType, options o: RouteOptions) {
         let best = o.best.analysis, fastest = o.fastestAnalysis
+        let fastestBreaksRules = !RuleChecker.violations(of: RuleSet.defaults(for: type).active, in: fastest).isEmpty
         switch type {
         case .road:
             #expect(best.meters(.unpaved) <= GoldenExpectations.roadUnpavedAllowance(trip: trip),
@@ -199,8 +200,9 @@ enum GoldenExpectations {
             }
         case .ebike:
             // 14 Dec (critique §1): E-bike's Best keeps off busy roads within its +20 %.
-            // Trip 5: with one-ways followed the way round Porta Romana's tram rails is busier than Fastest (rules first).
-            if trip != 5 {
+            // Rules first: where Fastest breaks one, Best may be busier to keep it (trip 5: the way round Porta Romana's
+            // tram rails; trip 10 on December's data: a walking stretch up to Città Alta).
+            if !fastestBreaksRules {
                 #expect(best.busyMeters <= fastest.busyMeters + 1, "E-bike Best busier than Fastest: \(Int(best.busyMeters)) m")
             }
             if [8, 12].contains(trip) {
@@ -209,8 +211,10 @@ enum GoldenExpectations {
         case .cargo:
             #expect(best.maxGrade <= 6 || best.edges.filter { $0.meters >= 30 }.allSatisfy { max($0.maxUpwardGrade, $0.maxDownwardGrade) <= 6 })
         case .gravel:
-            // 14 Dec (critique §1): Gravel's Best keeps off busy roads within its +35 %.
-            #expect(best.busyMeters <= fastest.busyMeters + 1, "Gravel Best busier than Fastest: \(Int(best.busyMeters)) m")
+            // 14 Dec (critique §1): Gravel's Best keeps off busy roads within its +35 % (rules first, as for E-bike).
+            if !fastestBreaksRules {
+                #expect(best.busyMeters <= fastest.busyMeters + 1, "Gravel Best busier than Fastest: \(Int(best.busyMeters)) m")
+            }
             if trip == 7 || trip == 8 {
                 #expect(best.busyMeters < 2500, "Gravel Best on busy roads: \(Int(best.busyMeters)) m")
             }
