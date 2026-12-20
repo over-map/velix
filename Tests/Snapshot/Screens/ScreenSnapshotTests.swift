@@ -162,7 +162,7 @@ final class ScreenSnapshotTests: XCTestCase {
             let m = RouteOptionsModel(destination: place, origin: origin, state: state, transit: transit)
             m.whyExpanded = why
             m.transitSelected = transitSelected
-            return RouteOptionsView(app: a, model: m, onClose: {}, onStart: { _, _, _ in }, onEditRules: {}, plansOnAppear: false)
+            return RouteOptionsView(app: a, model: m, onClose: {}, onStart: { _, _, _ in }, onEditRules: {}, onRideType: {}, plansOnAppear: false)
         }
         check(s3(.options(AppSamples.options())), named: "S3a-bestFastest")
         check(s3(.options(AppSamples.options()), why: true), named: "S3b-why")
@@ -340,7 +340,7 @@ final class ScreenSnapshotTests: XCTestCase {
         let m = RouteOptionsModel(follow: route, state: .options(RouteOptionsModel.followOptions(option, rules: .defaults(for: .gravel), leg: leg,
                                                                                                     approachMeters: 3800)),
                                   approachMeters: 3800, leg: leg)
-        check(RouteOptionsView(app: app(rideType: .gravel), model: m, onClose: {}, onStart: { _, _, _ in }, onEditRules: {},
+        check(RouteOptionsView(app: app(rideType: .gravel), model: m, onClose: {}, onStart: { _, _, _ in }, onEditRules: {}, onRideType: {},
                                plansOnAppear: false), named: "S7d-rideThisRoute")
     }
 
@@ -363,7 +363,7 @@ final class ScreenSnapshotTests: XCTestCase {
         let xl = DynamicTypeSize.velixScreenCap
         func s3(_ place: Place, _ options: RouteOptions, transit: [TransitPlan] = []) -> some View {
             RouteOptionsView(app: app(), model: RouteOptionsModel(destination: place, state: .options(options), transit: transit),
-                             onClose: {}, onStart: { _, _, _ in }, onEditRules: {}, plansOnAppear: false)
+                             onClose: {}, onStart: { _, _, _ in }, onEditRules: {}, onRideType: {}, plansOnAppear: false)
         }
         check(s3(AppSamples.politecnico, AppSamples.options()), named: "S3a-XL", type: xl)
         check(s3(AppSamples.villaReale, AppSamples.monzaOptions(), transit: AppSamples.monzaTransit()), named: "S3d-XL", type: xl)
