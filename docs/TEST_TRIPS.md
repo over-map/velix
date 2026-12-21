@@ -25,6 +25,7 @@ TEST_RUNNER_VELIX_PACK_DIR=$PWD/pipeline/out/lombardy TEST_RUNNER_VELIX_GOLDEN_O
 | 11 | Via Soave → Monza | 45.447767,9.1963936 → 45.5845,9.2744 | Filippo's 19 km ride (25–26 Nov): City keeps off the Bastioni, Via Ripamonti's rails and setts, and a zig-zag. His ride took the back streets parallel to the Bastioni (Corio, Vasari, Morosini, Poerio, Melzo) to Corso Buenos Aires; with one-ways followed (16 Dec) those are ridden the wrong way, so they're no longer expected. |
 | 12 | Grugnotorto, east → west (GruBrìa GR6) | 45.5855,9.2090 → 45.5858,9.1690 | Signed MTB trail (GruBrìa ring GR6, OSM relation 7740967): MTB Best follows ≥ 1 km of it (12 Dec). |
 | 13 | Pavia → Abbiategrasso (Dorsale Sesto Calende–Pavia) | 45.1886,9.1446 → 45.3986,8.9188 | MTB follows the Dorsale along the Ticino, a cycle route 60 % unpaved that Routes lists as fitting MTB: ≥ 15 km on signed trails (13 Dec). |
+| 14 | Via Soave → Foro Buonaparte (Decathlon) | 45.447767,9.1963936 → 45.46845,9.18257 | Filippo's ride of 20 Dec: City took Via della Chiusa, Via Olmetto, Via dei Piatti, Via San Maurilio and Via Bocchetto, all setts with granite strips that OSM tags `cobblestone:flattened` or `surface_bike=milanese_paving`. They count as mild cobbles (Filippo, 20 Dec): Best may still ride them, but its cobbles must include them (80 m → ≈ 1 km counted). Cargo may be blocked by No cobbles (Via Antonio Banfi). |
 
 ## What every case must satisfy (robust to monthly OSM changes)
 
