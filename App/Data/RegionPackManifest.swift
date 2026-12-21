@@ -43,6 +43,8 @@ struct RegionPackManifest: Codable, Equatable, Sendable {
     let sources: [Source]
     /// The region's border, simplified (packs from Nov 2026; older packs: the bbox).
     var polygon: RegionShape?
+    /// Tells two builds of the same month apart (the version is only year.month): its folder on the phone.
+    var release: String { "\(version)-\(built)" }
     /// Where the pack's routing data reaches: the border plus a buffer (packs from Nov 2026).
     var coverage: Coverage?
     /// The region's IANA time zone (packs from 30 Nov 2026).

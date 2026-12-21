@@ -113,6 +113,24 @@ struct RegionsTests {
         #expect(pack.downloading == "veneto")
     }
 
+    @Test func aLaterBuildOfTheSameMonthIsAnUpdate() {
+        func installed(_ version: String, _ built: String) -> RegionPackManifest {
+            RegionPackManifest(schema: 1, pack: "lombardy", name: "Lombardy", version: version, built: built,
+                               valhalla: "3.9.0", bbox: [0, 0, 1, 1], files: [], downloadBytes: 1, unpackedBytes: 1,
+                               budgetBytes: 1, sources: [])
+        }
+        var offered = RegionCatalog.Region(id: "lombardy", name: "Lombardy", tag: "pack-lombardy-2026.12.2",
+                                           version: "2026.12", bbox: [0, 0, 1, 1], polygon: nil, downloadBytes: 1,
+                                           manifest: URL(string: "https://example.invalid/m.json")!)
+        offered.built = "2026-12-20"
+        #expect(offered.isNewer(than: installed("2026.12", "2026-12-02")))   // 21 Dec 2026: never offered before
+        #expect(!offered.isNewer(than: installed("2026.12", "2026-12-20")))  // the same build
+        #expect(offered.isNewer(than: installed("2026.11", "2026-11-30")))
+        #expect(!offered.isNewer(than: installed("2027.01", "2027-01-02")))
+        offered.built = nil                                                    // an older index: version only
+        #expect(!offered.isNewer(than: installed("2026.12", "2026-12-02")))
+    }
+
     @Test @MainActor func updatesInstallInTheBackgroundAndGiveWayToDownloads() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "velix-updates-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

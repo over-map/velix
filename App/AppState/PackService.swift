@@ -319,7 +319,7 @@ final class PackService {
     /// A newer pack of an installed region is on offer.
     func hasUpdate(_ region: String) -> Bool {
         guard case let .ready(m) = states[region], let r = catalog.region(region) else { return false }
-        return r.version > m.version
+        return r.isNewer(than: m)
     }
 
     /// Remove a downloaded region (You → Offline map), unless it's the last one.

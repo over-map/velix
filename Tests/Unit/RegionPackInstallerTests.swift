@@ -33,8 +33,8 @@ final class DownloadLog: @unchecked Sendable {
 let testSigningKey = Curve25519.Signing.PrivateKey()
 
 /// Builds a release folder: manifest.json (+ .sig) + one .xz per file, like pipeline/stages/package.py and sign.sh.
-private func makeRelease(version: String, files: [String: Data], in folder: URL, corrupt: String? = nil,
-                         signedBy key: Curve25519.Signing.PrivateKey? = testSigningKey) throws {
+private func makeRelease(version: String, built: String = "2026-10-13", files: [String: Data], in folder: URL,
+                         corrupt: String? = nil, signedBy key: Curve25519.Signing.PrivateKey? = testSigningKey) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let roles = ["valhalla_tiles.tar": "routing_tiles", "hazards.sqlite": "hazards", "routes.sqlite": "routes",
                  "transit.sqlite": "transit", "basemap.pmtiles": "basemap", "overlays.pmtiles": "overlays"]
@@ -48,7 +48,7 @@ private func makeRelease(version: String, files: [String: Data], in folder: URL,
                         "unpacked_bytes": data.count, "unpacked_sha256": SHA256.hash(data: data).hexString])
     }
     let manifest: [String: Any] = [
-        "schema": 1, "pack": "lombardy", "name": "Lombardy", "version": version, "built": "2026-10-13",
+        "schema": 1, "pack": "lombardy", "name": "Lombardy", "version": version, "built": built,
         "valhalla": "3.9.0", "bbox": [8.49, 44.67, 11.43, 46.64], "polygon_sha256": String(repeating: "a", count: 64),
         "files": entries, "download_bytes": entries.reduce(0) { $0 + ($1["bytes"] as! Int) },
         "unpacked_bytes": files.values.reduce(0) { $0 + $1.count }, "budget_bytes": 220_000_000,
@@ -186,7 +186,7 @@ struct RegionPackInstallerTests {
         let release = tmp.appending(path: "release-bg")
         try makeRelease(version: "2026.10", files: samplePack("a"), in: release)
         // Velix was suspended: the background session put hazards' asset in staging, nobody unpacked it yet.
-        let staging = tmp.appending(path: "RegionPack/staging/2026.10")
+        let staging = tmp.appending(path: "RegionPack/staging/2026.10-2026-10-13")   // <version>-<built>
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: release.appending(path: "hazards.sqlite.xz"), to: staging.appending(path: "hazards.sqlite.xz"))
         let log = DownloadLog()
@@ -234,6 +234,20 @@ struct RegionPackInstallerTests {
         let current = try #require(RegionPackInstaller.current(root: tmp.appending(path: "RegionPack")))
         #expect(current.manifest.version == "2026.11")
         #expect(!FileManager.default.fileExists(atPath: first.directory.path))
+    }
+
+    @Test func aLaterBuildOfTheSameVersionReplacesTheOldOne() async throws {
+        // 21 Dec 2026: the version is only year.month, so a second build in December went in the same folder.
+        let r1 = tmp.appending(path: "r1"), r2 = tmp.appending(path: "r2")
+        try makeRelease(version: "2026.12", built: "2026-12-02", files: samplePack("a"), in: r1)
+        try makeRelease(version: "2026.12", built: "2026-12-20", files: samplePack("b"), in: r2)
+        let first = try await installer(release: r1).install(manifest: r1.appending(path: "manifest.json"))
+        let second = try await installer(release: r2).install(manifest: r2.appending(path: "manifest.json"))
+        #expect(first.directory.lastPathComponent == "2026.12-2026-12-02")
+        let current = try #require(RegionPackInstaller.current(root: tmp.appending(path: "RegionPack")))
+        #expect(current.manifest.built == "2026-12-20" && current.directory == second.directory)
+        #expect(!FileManager.default.fileExists(atPath: first.directory.path))
+        #expect(try Data(contentsOf: current.file(.hazards)) == samplePack("b")["hazards.sqlite"])
     }
 
     // MARK: The optional offline map (Filippo, 24 Nov: routing only by default)

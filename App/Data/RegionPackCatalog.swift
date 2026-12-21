@@ -20,6 +20,14 @@ struct RegionCatalog: Codable, Equatable, Sendable {
         var mapBytes: Int64?
         /// The region's IANA time zone (index from 30 Nov 2026).
         var timezone: String?
+        /// The pack's build date, `YYYY-MM-DD` (every index; tells two builds of one month apart).
+        var built: String?
+
+        /// Newer than the installed pack: a later version, or the same version built later (21 Dec 2026: the
+        /// version is only year.month, so a second build in a month was never offered).
+        func isNewer(than m: RegionPackManifest) -> Bool {
+            version > m.version || (version == m.version && (built ?? "") > m.built)
+        }
 
         /// What downloading the region fetches: routing only unless the offline map is on (Filippo, 24 Nov).
         func downloadBytes(withMap: Bool) -> Int64 { withMap ? downloadBytes : downloadBytes - (mapBytes ?? 0) }
