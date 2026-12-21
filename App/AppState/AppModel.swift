@@ -151,11 +151,11 @@ final class AppModel {
 
     /// Start a route planned from a picked start (S3 "From"). Near it, or with no fix, the route is ridden as planned;
     /// farther, Velix rides to the start first, then along the planned route (``startFromAfar``).
-    func start(_ option: RouteOption, choice: RideChoice = .best, avoided: [AvoidedRoad] = [], to place: Place, from origin: Place?) {
+    func start(_ option: RouteOption, choice: RideChoice = .best, to place: Place, from origin: Place?) {
         guard let origin, let here = location.coordinate, Self.needsApproach(from: here, to: origin.location) else {
-            return start(option, choice: choice, avoided: avoided, to: place)
+            return start(option, choice: choice, to: place)
         }
-        Task { await startFromAfar(option, choice: choice, avoided: avoided, to: place, here: here) }
+        Task { await startFromAfar(option, choice: choice, to: place, here: here) }
     }
 
     nonisolated static func needsApproach(from here: LatLon, to start: LatLon) -> Bool {
@@ -170,22 +170,22 @@ final class AppModel {
 
     /// To the picked start, then along the planned route, as one route through vias (``RouteRide``): reroutes go back
     /// through the vias still ahead. If that can't be planned, the planned route is ridden as is.
-    private func startFromAfar(_ option: RouteOption, choice: RideChoice, avoided: [AvoidedRoad], to place: Place,
+    private func startFromAfar(_ option: RouteOption, choice: RideChoice, to place: Place,
                                here: LatLon) async {
         let vias = Self.approachVias(option)
         guard !vias.isEmpty,
               let planner = try? await engine.planner(covering: [here, place.location]),
               let whole = try? await planner.follow(from: here, through: vias, to: place.location,
                                                     heading: location.travelHeading, rules: rules)
-        else { return start(option, choice: choice, avoided: avoided, to: place) }
-        start(whole, choice: choice, avoided: avoided, to: place, follow: vias)
+        else { return start(option, choice: choice, to: place) }
+        start(whole, choice: choice, to: place, follow: vias)
     }
 
     /// Tap 2: ride the chosen route.
-    func start(_ option: RouteOption, choice: RideChoice = .best, avoided: [AvoidedRoad] = [], to place: Place,
+    func start(_ option: RouteOption, choice: RideChoice = .best, to place: Place,
                follow vias: [LatLon]? = nil) {
         let rules = state.ruleSet(for: state.rideType, litStreetsOnly: litStreetsOnly)
-        let session = RideSession(destination: place, option: option, avoided: avoided, rules: rules, choice: choice,
+        let session = RideSession(destination: place, option: option, rules: rules, choice: choice,
                                   planner: engine.loadedPlanner, follow: vias)
         session.onEnd = { [weak self] session in
             self?.ended(session, transit: nil)

@@ -158,3 +158,39 @@ struct TripSummaryTests {
         #expect(card.spoken == "Calmest for city. 70 minutes, 20 kilometres. Flat, 50 percent car-free.")
     }
 }
+
+/// Filippo, 21 Dec: riding warns about nothing, so the selected card says what unwanted road is left on the route.
+struct IncludesLineTests {
+    private func route(busy: Double = 0, cobbles: Double = 0, unpaved: Double = 0) -> RouteAnalysis {
+        var a = RouteAnalysis()
+        a.lengthM = 5000
+        a.mix = [.mixed: busy, .cobbles: cobbles, .unpaved: unpaved, .quiet: 5000 - busy - cobbles - unpaved]
+        return a
+    }
+
+    @Test func busyRoadsAndCobblesForCity() {
+        let s = RouteOptionsModel.includes(route(busy: 1200, cobbles: 300, unpaved: 900), type: .city)
+        #expect(s?.text == "Includes 1.2 km busy roads · 300 m cobbles")
+        #expect(s?.spoken == "Includes 1.2 kilometres of busy roads, 300 metres of cobbles")
+    }
+
+    @Test func eachTypeItsOwnUnwantedRoad() {
+        let a = route(busy: 400, cobbles: 300, unpaved: 900)
+        #expect(RouteOptionsModel.includes(a, type: .road)?.text == "Includes 400 m busy roads · 300 m cobbles · 900 m unpaved")
+        #expect(RouteOptionsModel.includes(a, type: .gravel)?.text == "Includes 400 m busy roads")
+        #expect(RouteOptionsModel.includes(a, type: .mtb)?.text == "Includes 400 m busy roads")
+        #expect(RouteOptionsModel.includes(a, type: .cargo)?.text == "Includes 400 m busy roads · 300 m cobbles")
+        #expect(RouteOptionsModel.includes(a, type: .ebike)?.text == "Includes 400 m busy roads · 300 m cobbles")
+    }
+
+    @Test func nothingUnder100Metres() {
+        #expect(RouteOptionsModel.includes(route(busy: 99, cobbles: 60), type: .city) == nil)
+        #expect(RouteOptionsModel.includes(route(busy: 100), type: .city)?.text == "Includes 100 m busy roads")
+    }
+
+    @Test func theCardReadsItAloud() {
+        let card = RouteCard.Model(name: "Calmest for city", distance: "5 km", minutes: 20, line: nil, selected: true,
+                                   includes: "Includes 300 m cobbles", includesSpoken: "Includes 300 metres of cobbles")
+        #expect(card.spoken == "Calmest for city. 20 minutes, 5 kilometres. Includes 300 metres of cobbles.")
+    }
+}

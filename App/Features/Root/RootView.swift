@@ -82,7 +82,7 @@ struct RootView: View {
             if let route = app.follow {
                 RouteOptionsView(app: app, model: RouteOptionsModel(follow: route),
                                  onClose: { app.follow = nil },
-                                 onStart: { _, _, _ in },
+                                 onStart: { _, _ in },
                                  onStartFollow: { option, place, vias in app.follow = nil; app.start(option, to: place, follow: vias) },
                                  onEditRules: { app.follow = nil; tab = .you },
                                  onRideType: { sheet = .rideType })
@@ -99,7 +99,7 @@ struct RootView: View {
             if let place = app.destination {
                 RouteOptionsView(app: app, model: RouteOptionsModel(destination: place, origin: app.origin),
                                  onClose: { app.destination = nil },
-                                 onStart: { app.start($0, choice: $1, avoided: $2, to: place, from: app.origin) },
+                                 onStart: { app.start($0, choice: $1, to: place, from: app.origin) },
                                  onStartTransit: { app.startTransit($0, to: place) },
                                  onEditRules: { app.destination = nil; app.preview = nil; tab = .you },
                                  onRideType: { sheet = .rideType })

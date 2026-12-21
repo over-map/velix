@@ -12,6 +12,10 @@ struct RouteCard: View {
         var selected: Bool
         /// Long rides (S7d): "2 h 20" instead of minutes.
         var time: String?
+        /// Selected card only (Filippo, 21 Dec): the unwanted road left on the route, "Includes 1.2 km busy roads".
+        var includes: String? = nil
+        /// Read aloud: "Includes 1.2 kilometres of busy roads, 300 metres of cobbles".
+        var includesSpoken: String? = nil
         /// Trips over 8 km, selected card only (critique §3.2): "+41 m climb · 62% car-free · 3 km gravel".
         var summary: String? = nil
         /// The summary read aloud: "41 metres of climbing, 62 percent car-free, 3 kilometres of gravel".
@@ -36,6 +40,10 @@ struct RouteCard: View {
                         .lineLimit(1)
                 }
                 if let line = model.line { DifferenceLine(text: line) }
+                if let includes = model.includes {
+                    Text(includes).velixType(.footnote).foregroundStyle(Color.velix.ink2)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
                 if let summary = model.summary {
                     Text(summary).velixType(.footnote).foregroundStyle(Color.velix.ink2)
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -63,6 +71,7 @@ extension RouteCard.Model {
             let plain = Format.spoken(line.replacingOccurrences(of: "**", with: ""))
             parts.append(plain.hasSuffix(".") ? plain : plain + ".")
         }
+        if let includesSpoken { parts.append(includesSpoken + ".") }
         if let summarySpoken { parts.append(summarySpoken.prefix(1).uppercased() + summarySpoken.dropFirst() + ".") }
         return parts.joined(separator: " ")
     }
@@ -100,6 +109,10 @@ extension RouteCard.Model {
                                             line: "**+6 min** · avoids 1.2 km cobbles, Viale Monza", selected: true,
                                             time: "1 h 39", summary: "+41 m climb · 62% car-free · 3.0 km gravel",
                                             summarySpoken: "41 metres of climbing, 62 percent car-free, 3.0 kilometres of gravel")
+    static let sampleIncludes = RouteCard.Model(name: "Calmest for city", distance: "5.4 km", minutes: 23,
+                                                line: "**+5 min** · avoids 420 m cobbles, 3 rail crossings", selected: true,
+                                                includes: "Includes 350 m busy roads · 120 m cobbles",
+                                                includesSpoken: "Includes 350 metres of busy roads, 120 metres of cobbles")
     static let sampleSingle = RouteCard.Model(name: "Calmest for city", distance: "3.1 km", minutes: 12,
                                               line: "It’s also the quickest way. So there’s one route.", selected: true)
 }

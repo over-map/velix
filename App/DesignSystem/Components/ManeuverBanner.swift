@@ -1,20 +1,22 @@
 import SwiftUI
 
-/// ManeuverBanner (P2 §08, S4/S5): the next turn in big type, the following turn and the road type underneath.
+/// ManeuverBanner (P2 §08, S4/S5): the next turn in big type and the following turn underneath. No road-type pill:
+/// riding warns about nothing (Filippo, 21 Dec); the selected route card says what's left at planning.
 struct ManeuverBanner: View {
     let maneuver: Maneuver
     /// "200 m"
     let distance: String
     let street: String
+    /// "the path" when `street` is an unnamed way's kind ("Path"), for VoiceOver.
+    var spokenStreet: String? = nil
+    /// The following turn; its street may be "onto the path" for an unnamed way.
     var then: (maneuver: Maneuver, street: String)?
-    var roadType: RoadTypePill.Kind?
-    var roadTypeDistance: String?
     /// Bike + transit (P6): the stage strip on top of the banner.
     var stage: StageStrip?
     /// Metres to the maneuver, for the VoiceOver announcements at 100 m and 30 m (P8); nil in snapshots.
     var meters: Double?
-    /// The riding chip (Filippo, 9 Dec, layout A "corner chips": map first): a smaller tile and type, no road-type
-    /// pill, as wide as its content. The caller passes `then` only when that turn comes soon after.
+    /// The riding chip (Filippo, 9 Dec, layout A "corner chips": map first): a smaller tile and type, as wide as its
+    /// content. The caller passes `then` only when that turn comes soon after.
     var compact = false
     /// The chip spans the width it is given (the landscape column, as wide as the ETA pill).
     var fill = false
@@ -79,13 +81,10 @@ struct ManeuverBanner: View {
                 .foregroundStyle(Color.velix.ink)
                 Spacer(minLength: 0)
             }
-            if then != nil || roadType != nil {
-                // P5: the row wraps at large text (the pill drops under "Then"), P8.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { thenRow; Spacer(minLength: 0); pill }
-                    VStack(alignment: .leading, spacing: 8) { thenRow; pill }
-                }
+            if then != nil {
+                thenRow
                 .padding(.top, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .top) { Rectangle().fill(Color.velix.line).frame(height: 1) }
             }
         }
@@ -110,16 +109,14 @@ struct ManeuverBanner: View {
         }
     }
 
-    @ViewBuilder private var pill: some View {
-        if let roadType { RoadTypePill(kind: roadType, distance: roadTypeDistance).fixedSize() }
-    }
-
     /// P8: "Turn left in 160 metres onto Via Nino Bixio. Then turn right onto Piazza Adelaide. Quiet street."
     private var accessibilityText: String {
         let spokenDistance = distance.replacingOccurrences(of: " km", with: " kilometres").replacingOccurrences(of: " m", with: " metres")
-        var t = maneuver == .arrive ? "Arrive in \(spokenDistance), \(street)." : "\(maneuver.spoken) in \(spokenDistance) onto \(street)."
-        if let then { t += " Then \(then.maneuver.spoken.lowercased())\(then.street.isEmpty ? "" : " onto \(then.street)")." }
-        if case let .mix(c)? = roadType { t += " \(c.label)." }
+        var t = maneuver == .arrive ? "Arrive in \(spokenDistance), \(street)." : "\(maneuver.spoken) in \(spokenDistance) onto \(spokenStreet ?? street)."
+        if let then {
+            let onto = then.street.isEmpty ? "" : then.street.hasPrefix("onto ") ? " \(then.street)" : " onto \(then.street)"
+            t += " Then \(then.maneuver.spoken.lowercased())\(onto)."
+        }
         return t
     }
 }
@@ -222,8 +219,7 @@ struct StageStrip: View, Equatable {
 
 #Preview {
     VStack(spacing: 16) {
-        ManeuverBanner(maneuver: .right, distance: "200 m", street: "Via Ampère", then: (.left, "Via Celoria"),
-                       roadType: .mix(.protected), roadTypeDistance: "600 m")
+        ManeuverBanner(maneuver: .right, distance: "200 m", street: "Via Ampère", then: (.left, "Via Celoria"))
         ManeuverBanner(maneuver: .arrive, distance: "80 m", street: "Politecnico, on the right")
         RerouteBanner()
         StageStrip(current: 1)

@@ -5,7 +5,7 @@ struct RouteOptionsView: View {
     @Bindable var app: AppModel
     @State var model: RouteOptionsModel
     var onClose: () -> Void
-    var onStart: (RouteOption, RideChoice, [AvoidedRoad]) -> Void
+    var onStart: (RouteOption, RideChoice) -> Void
     /// Start with bike + transit (S3e).
     var onStartTransit: (TransitPlan) -> Void = { _ in }
     /// Ride this route (S7d): the option, the route's far end and the vias reroutes go back through.
@@ -57,7 +57,7 @@ struct RouteOptionsView: View {
             #if DEBUG
             // `-start-ride`: Start on the bike route as soon as it is planned (measurements, recordings).
             if first, ProcessInfo.processInfo.arguments.contains("-start-ride"), let option = model.chosen {
-                onStart(option, .best, model.options?.avoided ?? [])
+                onStart(option, .best)
             }
             #endif
         }
@@ -371,7 +371,7 @@ struct RouteOptionsView: View {
         return PrimaryButton(title: "Start", icon: .navigation, isEnabled: ready, casing: true) {
             if model.transitSelected, let p = model.transitPlan { return onStartTransit(p) }
             if model.follow != nil, let option = model.chosen { return onStartFollow(option, model.destination, model.followVias) }
-            if let option = model.chosen { onStart(option, model.fastestSelected ? .fastest : .best, model.options?.avoided ?? []) }
+            if let option = model.chosen { onStart(option, model.fastestSelected ? .fastest : .best) }
         }
         .accessibilityLabel(ready ? (model.isClosest ? "Start riding the closest route to \(model.destination.name)"
                                                      : "Start riding to \(model.destination.name)")

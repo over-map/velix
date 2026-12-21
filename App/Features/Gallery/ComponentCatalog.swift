@@ -47,6 +47,7 @@ enum ComponentCatalog {
         e("RouteCard", "fastest") { RouteCard(model: .sampleFastest) },
         e("RouteCard", "bestAndFastest") { RouteCard(model: .sampleSingle) },
         e("RouteCard", "longTrip") { RouteCard(model: .sampleLong) },
+        e("RouteCard", "includes") { RouteCard(model: .sampleIncludes) },
         e("RouteCard", "computing") { RouteCardSkeleton() },
         e("ComfortMixBar", "large") { ComfortMixBar(mix: sampleMix) },
         e("ComfortMixBar", "compact") { ComfortMixBar(mix: sampleMix, size: .compact) },
@@ -79,9 +80,8 @@ enum ComponentCatalog {
         e("PrimaryButton", "disabled") { PrimaryButton(title: "Start", icon: .navigation, isEnabled: false, disabledNote: "Milan map downloading · 64%. First route after download.") },
         e("PrimaryButton", "secondary", width: nil) { PrimaryButton(title: "Share GPX", icon: .share, kind: .secondary, fullWidth: false) },
         e("PrimaryButton", "danger", width: nil) { PrimaryButton(title: "End", kind: .danger, fullWidth: false) },
-        e("ManeuverBanner", "thenAndRoadType", width: 405) {
-            ManeuverBanner(maneuver: .right, distance: "200 m", street: "Via Ampère", then: (.left, "Via Celoria"),
-                           roadType: .mix(.protected), roadTypeDistance: "600 m")
+        e("ManeuverBanner", "then", width: 405) {
+            ManeuverBanner(maneuver: .right, distance: "200 m", street: "Via Ampère", then: (.left, "Via Celoria"))
         },
         e("ManeuverBanner", "arrival", width: 405) { ManeuverBanner(maneuver: .arrive, distance: "80 m", street: "Politecnico, on the right") },
         e("ManeuverBanner", "rerouting", width: 405) { RerouteBanner() },
@@ -89,6 +89,11 @@ enum ComponentCatalog {
         e("ManeuverBanner", "chip", width: nil) { ManeuverBanner(maneuver: .right, distance: "200 m", street: "Via Ampère", compact: true) },
         e("ManeuverBanner", "chipThen", width: nil) {
             ManeuverBanner(maneuver: .left, distance: "60 m", street: "Viale Tunisia", then: (.right, "Via Lecco"), compact: true)
+        },
+        // Filippo, 21 Dec: an unnamed way by its kind.
+        e("ManeuverBanner", "chipUnnamed", width: nil) {
+            ManeuverBanner(maneuver: .slightRight, distance: "40 m", street: "Path", spokenStreet: "the path",
+                           then: (.left, "onto the cycleway"), compact: true)
         },
         e("ManeuverBanner", "chipRerouting", width: nil) { RerouteBanner(compact: true) },
         // Beside the line (8 Dec): a right turn's tag reaches left of its point, a left turn's right.
@@ -101,7 +106,7 @@ enum ComponentCatalog {
         // P6 S5a: the strip on top of the banner; the three stages.
         e("ManeuverBanner", "stageStrip", width: 405) {
             ManeuverBanner(maneuver: .left, distance: "60 m", street: "Viale Tunisia", then: (.right, "Via Lecco"),
-                           roadType: .mix(.painted), roadTypeDistance: "60 m", stage: StageStrip(current: 1))
+                           stage: StageStrip(current: 1))
         },
         e("ManeuverBanner", "stages", width: 405) {
             VStack(spacing: 10) { StageStrip(current: 1); StageStrip(current: 2); StageStrip(current: 3) }
@@ -111,13 +116,6 @@ enum ComponentCatalog {
                 ForEach([Maneuver.straight, .slightRight, .right, .sharpRight, .left, .slightLeft, .sharpLeft, .uTurn, .roundabout, .merge, .arrive], id: \.self) {
                     ManeuverTile(maneuver: $0)
                 }
-            }
-        },
-        e("RoadTypePill", "all") {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) { ForEach([MixCategory.protected, .painted, .quiet], id: \.self) { RoadTypePill(kind: .mix($0)) } }
-                HStack(spacing: 8) { ForEach([MixCategory.mixed, .cobbles, .unpaved], id: \.self) { RoadTypePill(kind: .mix($0)) } }
-                RoadTypePill(kind: .walk, distance: "40 m")
             }
         },
         e("MapControlStack", "states", width: nil) {

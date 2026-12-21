@@ -146,8 +146,6 @@ enum AppSamples {
                      option: option, track: track, next: tracker.next(at: track.position),
                      destination: Place(id: "poli", name: "Politecnico, on the left", subtitle: "", kind: .poi,
                                         lat: politecnico.lat, lon: politecnico.lon),
-                     avoided: [AvoidedRoad(name: "Viale Piave", meters: 400, reason: "Rails along lane",
-                                           shape: [LatLon(lat: 45.4745, lon: 9.2090), LatLon(lat: 45.4720, lon: 9.2100)])],
                      rider: track.point(at: track.position), heading: 75, now: now)
     }
 }

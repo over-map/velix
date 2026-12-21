@@ -25,8 +25,6 @@ final class RideSession {
     private(set) var track: RouteTrack
     private(set) var nextHazard: HazardTracker.Next?
     private(set) var gps: GPSQuality = .good
-    /// Roads Best leaves out (S4f: tagged near the rider).
-    private(set) var avoided: [AvoidedRoad]
     /// The last accepted fix, and the course to point the map along (GPS course when moving, else the route's).
     private(set) var here: LatLon?
     private(set) var course: Double = 0
@@ -91,11 +89,10 @@ final class RideSession {
     /// The Live Activity updates every this many metres (P5 L1 "Updates every 10 m"), or at once on a change.
     static let activityStep = 10.0
 
-    init(destination: Place, option: RouteOption, avoided: [AvoidedRoad] = [], rules: RuleSet, choice: RideChoice,
+    init(destination: Place, option: RouteOption, rules: RuleSet, choice: RideChoice,
          planner: RoutePlanner?, follow vias: [LatLon]? = nil) {
         self.destination = destination
         self.option = option
-        self.avoided = choice == .best ? avoided : []
         self.rules = rules
         self.choice = choice
         track = RouteTrack(shape: option.analysis.shape)
@@ -241,7 +238,6 @@ final class RideSession {
     func rideLeg(_ next: RouteOption, to place: Place, choice: RideChoice = .best) throws {
         guard let core else { return }
         destination = place
-        avoided = []
         try startRoute(next, choice: choice, on: core)
         betweenLegs = false
         legStarted = AppClock.now
@@ -309,7 +305,7 @@ final class RideSession {
         }
         return RideScreenState(.init(turn: turn, option: option, track: track, next: nextHazard, gps: gps,
                               rerouting: isRerouting, cannotFindRoute: policy.cannotFindRoute, arriving: isArriving,
-                              destination: destination, avoided: avoided, rider: here.map { track.rider($0) },
+                              destination: destination, rider: here.map { track.rider($0) },
                               heading: course, chevron: chevron, now: now))
     }
 
@@ -364,7 +360,6 @@ final class RideSession {
             try core.startNavigation(route: route)
             stepEnds = Self.stepEnds(route)
             option = planned
-            avoided = provider.lastAvoided
             track = RouteTrack(shape: planned.analysis.shape)
             if let here { track.update(here) }
             prefetch?.cancel()

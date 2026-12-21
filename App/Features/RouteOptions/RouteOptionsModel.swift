@@ -209,16 +209,43 @@ final class RouteOptionsModel {
                                     minutes: max(1, Int((o.best.seconds / 60).rounded())),
                                     line: o.bestLine, selected: true, time: RouteRide.duration(o.best.seconds))]
         }
-        var out = [Self.card(name: o.bestName, option: o.best, line: o.bestLine, selected: !fastestSelected)]
-        if let f = o.fastest { out.append(Self.card(name: "Fastest", option: f, line: o.fastestLine, selected: fastestSelected)) }
+        let type = o.rules.rideType
+        var out = [Self.card(name: o.bestName, option: o.best, line: o.bestLine, selected: !fastestSelected, type: type)]
+        if let f = o.fastest {
+            out.append(Self.card(name: "Fastest", option: f, line: o.fastestLine, selected: fastestSelected, type: type))
+        }
         return out
     }
 
-    static func card(name: String, option: RouteOption, line: String?, selected: Bool) -> RouteCard.Model {
+    static func card(name: String, option: RouteOption, line: String?, selected: Bool, type: RideType) -> RouteCard.Model {
         let summary = selected ? tripSummary(option.analysis) : nil
+        let includes = selected ? Self.includes(option.analysis, type: type) : nil
         return RouteCard.Model(name: name, distance: Format.km(option.meters), minutes: max(1, Int((option.seconds / 60).rounded())),
                                line: line.map(DifferenceCopy.markup), selected: selected,
+                               includes: includes?.text, includesSpoken: includes?.spoken,
                                summary: summary?.text, summarySpoken: summary?.spoken)
+    }
+
+    /// The road a ride type doesn't want, by how its Best is chosen: busy roads for every type, cobbles unless the
+    /// type rides off-road, unpaved ways for Road.
+    nonisolated static func unwanted(_ type: RideType) -> [(category: MixCategory, text: String, spoken: String)] {
+        var out: [(MixCategory, String, String)] = [(.mixed, "busy roads", "busy roads")]
+        if ![.gravel, .mtb].contains(type) { out.append((.cobbles, "cobbles", "cobbles")) }
+        if type == .road { out.append((.unpaved, "unpaved", "unpaved ways")) }
+        return out
+    }
+
+    /// Filippo, 21 Dec: riding warns about nothing, so the selected card says at planning what unwanted road is left
+    /// on the route. "Includes 1.2 km busy roads · 300 m cobbles"; each part from 100 m; nil when there's none.
+    nonisolated static func includes(_ a: RouteAnalysis, type: RideType) -> (text: String, spoken: String)? {
+        let parts = unwanted(type).compactMap { u -> (String, String)? in
+            let m = a.meters(u.category)
+            guard m >= 100 else { return nil }
+            let d = DifferenceCopy.distance(m)     // as the difference line: "300 m", "1.2 km"
+            return ("\(d) \(u.text)", "\(Format.spoken(d)) of \(u.spoken)")
+        }
+        guard !parts.isEmpty else { return nil }
+        return ("Includes " + parts.map(\.0).joined(separator: " · "), "Includes " + parts.map(\.1).joined(separator: ", "))
     }
 
     /// Critique §3.2: what a long trip is like, in the Routes detail's words. Over 8 km only, so the commute card
