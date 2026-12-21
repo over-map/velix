@@ -168,6 +168,7 @@ enum GoldenExpectations {
         case (7, .cargo, .neverAlongTramRails): true // Darsena start: tram rails along Ripa di Porta Ticinese
         case (8, .cargo, .noStepsOrGaps): true      // cycle barrier on the way into Monza (OSM n2704536133)
         case (8, .cargo, .noCobbles): true          // ... named first when 28 m of Monza's cobbles remain too
+        case (8, .cargo, .bikeLanesOnly): true      // ... or when the closest route starts lane-less on Piazza Duca d'Aosta (21 Dec data)
         case (4, .cargo, .noCobbles): true          // cobbled destination in Brera
         case (5, .cargo, _): true                    // through the cobbled, pedestrian centre
         case (10, .cargo, .maxGrade6): true          // Città Alta is steep
