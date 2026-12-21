@@ -9,6 +9,10 @@ struct RideTurn: Equatable, Sendable {
         var street: String
         /// From this maneuver to that one (the next step's length); nil when unknown.
         var gap: Double?
+        /// An unnamed way's kind, "the path" (``RideTurn/wayKind(_:)``), filled from the route's edges.
+        var kind: String? = nil
+        /// The chip's "Then" text: the street, else "onto the path", else nothing.
+        var label: String { street.isEmpty ? kind.map { "onto \($0)" } ?? "" : street }
     }
     var maneuver: Maneuver
     /// To the maneuver.
@@ -20,6 +24,10 @@ struct RideTurn: Equatable, Sendable {
     /// Where the maneuver is, in metres from the route's start (the current step's end, ``StepSync``): fixed for the
     /// whole step, unlike `meters`, which follows each fix.
     var along: Double?
+    /// An unnamed way's kind ("the path"), for VoiceOver: "Turn right in 40 metres onto the path".
+    var kind: String? = nil
+    /// Where the maneuver is along the route: its step's end, else guessed from the rider's position.
+    func at(from position: Double) -> Double { along ?? position + meters }
 
     /// The riding chip names the following turn only when it comes this soon after (Filippo, 9 Dec: map first).
     static let thenWithin: Double = 150
@@ -51,13 +59,36 @@ struct RideTurn: Equatable, Sendable {
         let t = text.trimmingCharacters(in: .whitespaces)
         return t.isEmpty || t.hasSuffix(".") ? nil : t
     }
+
+    /// An unnamed way, by Valhalla's `use` (Filippo, 21 Dec: "Then ↗" alone read as cut off). New copy.
+    static func wayKind(_ edge: RouteEdge) -> String {
+        switch edge.use {
+        case "cycleway", "mountain_bike": "the cycleway"
+        case "footway", "pedestrian", "sidewalk": "the footpath"
+        case "path": "the path"
+        case "track": "the track"
+        case "service_road", "driveway", "alley", "parking_aisle": "the service road"
+        case "living_street": "the side street"
+        default: "the road"
+        }
+    }
+
+    /// Names unnamed ways by their kind, from the route's edges just past each turn.
+    mutating func nameWays(_ a: RouteAnalysis, position: Double) {
+        guard maneuver != .arrive else { return }
+        let at = at(from: position)
+        if street == maneuver.spoken, let e = RideScreenState.edge(a, past: at) { kind = Self.wayKind(e) }
+        if let t = then, t.street.isEmpty, t.maneuver != .arrive, let gap = t.gap, let e = RideScreenState.edge(a, past: at + gap) {
+            then?.kind = Self.wayKind(e)
+        }
+    }
 }
 
 /// Everything S4 shows (P5 S4a–S4j), worked out from the ride: the banner, one hazard card, the ETA bar, the GPS
 /// notice and the map of the route ahead. Pure, so every state can be snapshot-tested without a ride.
 struct RideScreenState: Equatable {
     enum Top: Equatable {
-        case turn(RideTurn, pill: RoadTypePill.Kind?, pillDistance: String?)
+        case turn(RideTurn)
         case rerouting
     }
     struct Hazard: Equatable {
@@ -83,8 +114,6 @@ struct RideScreenState: Equatable {
     var rider: LatLon?
     var course: Double
 
-    /// Avoided roads show only this close to the rider (P5 S4f).
-    static let avoidedWithin = 300.0
     /// Hazards stay on the map until this far behind the rider (P5 maps: `h.d > d − 4`).
     static let hazardsBehind = HazardTracker.passed
     /// Hazard tubes are cut this far behind the rider, under the chevron's tail (the cut jumps fix to fix while the
@@ -101,7 +130,6 @@ struct RideScreenState: Equatable {
         var cannotFindRoute = false
         var arriving = false
         var destination: Place
-        var avoided: [AvoidedRoad] = []
         var rider: LatLon?
         var heading: Double = 0
         /// The chevron overlay stands for the rider (2D / 3D follow): no map puck.
@@ -121,12 +149,13 @@ struct RideScreenState: Equatable {
         } else if r.arriving {
             // S4i: the door, no "Then", no pill.
             top = .turn(RideTurn(maneuver: .arrive, meters: r.track.remaining, street: r.destination.name,
-                                 secondsLeft: r.turn?.secondsLeft ?? 0, metersLeft: r.track.remaining), pill: nil, pillDistance: nil)
+                                 secondsLeft: r.turn?.secondsLeft ?? 0, metersLeft: r.track.remaining))
         } else {
             let turn = r.turn ?? RideTurn(maneuver: .straight, meters: r.track.remaining, street: r.destination.name,
                                           secondsLeft: r.option.seconds * r.track.remaining / max(1, r.track.length), metersLeft: r.track.remaining)
-            let run = Self.roadType(r.option.analysis, at: r.track.position)
-            top = .turn(turn, pill: run.map { .mix($0.category) }, pillDistance: run.map { RideSession.distance($0.meters) })
+            var named = turn
+            named.nameWays(r.option.analysis, position: r.track.position)
+            top = .turn(named)
         }
 
         // One card, the next hazard; it steps aside for the weak-GPS notice, rerouting and arriving (P5 S4g–S4i).
@@ -150,8 +179,7 @@ struct RideScreenState: Equatable {
         // Placed on the whole route, so the hazards' coordinates stay the same from fix to fix (the map only
         // re-uploads what changed).
         let full = r.track.shape
-        var map = MapRouteModel(best: full, avoided: Self.avoidedNear(r.rider, r.avoided),
-                                hazards: Self.hazardsAhead(r.option.analysis.hazards, from: r.track.position),
+        var map = MapRouteModel(best: full, hazards: Self.hazardsAhead(r.option.analysis.hazards, from: r.track.position),
                                 endName: r.destination.name, clipBefore: r.track.position - Self.tubeBehind)
         // Best stays put between re-cuts every 200 m; the stretches around the rider fade their ridden part at the
         // rider (a paint change per fix, no upload). Two at a time: this 200 m step's and the last one's, each 400 m.
@@ -208,61 +236,15 @@ struct RideScreenState: Equatable {
     /// then cuts within ≈ 1.6 m, under the chevron).
     static let nearStep = 200.0
 
+    /// The edge the route is on just past `position` (5 m on, clear of the turn's corner).
+    static func edge(_ a: RouteAnalysis, past position: Double) -> RouteEdge? {
+        guard !a.edges.isEmpty, a.shape.count > 1 else { return nil }
+        let along = RouteAnalyzer.cumulative(a.shape)
+        return a.edges.first { along[min(max($0.endShapeIndex, 0), along.count - 1)] > position + 5 }
+    }
+
     /// The route's hazards not yet passed (until 4 m beyond their end), measured along the whole route.
     static func hazardsAhead(_ hazards: [RouteHazard], from position: Double) -> [RouteHazard] {
         hazards.filter { $0.distanceAlong + max($0.lengthM, 0) > position - hazardsBehind }
-    }
-
-    /// Avoided roads within 300 m of the rider, tagged "Skipping Viale Piave: rails" (P5 S4f).
-    static func avoidedNear(_ rider: LatLon?, _ roads: [AvoidedRoad]) -> [MapRouteModel.Avoided] {
-        guard let rider else { return [] }
-        return roads.enumerated().compactMap { i, a in
-            let d = a.shape.count == 1 ? Geo.distance(rider, a.shape[0])
-                : zip(a.shape, a.shape.dropFirst()).map { Geo.distance(from: rider, toSegment: $0, $1).meters }.min() ?? .infinity
-            guard d <= avoidedWithin else { return nil }
-            return .init(id: "r\(i)", shape: a.shape, reason: a.ridingTag)
-        }
-    }
-
-    /// What the rider is on now and how far it goes on (P5 pill "Quiet · 160 m").
-    static func roadType(_ a: RouteAnalysis, at position: Double) -> (category: MixCategory, meters: Double)? {
-        guard !a.edges.isEmpty, a.shape.count > 1 else { return nil }
-        let along = RouteAnalyzer.cumulative(a.shape)
-        let cobbleWays = Set(a.hazards.filter { $0.type == .cobbles }.compactMap { Int64($0.osm.dropFirst()) })
-        func end(_ e: RouteEdge) -> Double { along[min(max(e.endShapeIndex, 0), along.count - 1)] }
-        // An edge ending within 10 m is already behind for the pill: show what comes next.
-        guard let i = a.edges.firstIndex(where: { end($0) > position + 10 }) else { return nil }
-        let category = RouteAnalyzer.category(of: a.edges[i], cobbleWays: cobbleWays)
-        var j = i
-        while j + 1 < a.edges.count, RouteAnalyzer.category(of: a.edges[j + 1], cobbleWays: cobbleWays) == category { j += 1 }
-        return (category, max(0, end(a.edges[j]) - position))
-    }
-}
-
-extension AvoidedRoad {
-    /// Riding tag (P5 S4f): "Skipping Viale Piave: rails".
-    var ridingTag: String {
-        let short: String
-        if reason.hasPrefix("Rails") { short = "rails" }
-        else if reason.hasPrefix("Cobbles") { short = "cobbles" }
-        else if reason.hasPrefix("Steps") { short = "steps" }
-        else if reason.hasPrefix("Mixed traffic") { short = "traffic" }
-        else if reason.hasPrefix("Unpaved") { short = "unpaved" }
-        else { short = reason.lowercased() }
-        return reason.hasPrefix(name) ? "Skipping \(short)" : "Skipping \(name): \(short)"
-    }
-}
-
-extension MixCategory {
-    /// Riding pill copy (P5 "Quiet · 160 m").
-    var ridingLabel: String {
-        switch self {
-        case .protected: "Protected"
-        case .painted: "Painted"
-        case .quiet: "Quiet"
-        case .mixed: "Mixed"
-        case .cobbles: "Cobbles"
-        case .unpaved: "Unpaved"
-        }
     }
 }

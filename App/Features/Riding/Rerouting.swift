@@ -20,11 +20,8 @@ final class PlannedRouteProvider: CustomRouteProvider, @unchecked Sendable {
     }
     private let lock = NSLock()
     private var _lastOption: RouteOption?
-    private var _lastAvoided: [AvoidedRoad] = []
     /// The option behind the last route returned (its analysis drives hazards and the map).
     var lastOption: RouteOption? { lock.withLock { _lastOption } }
-    /// The roads the last Best route leaves out (S4f tags; none on a Fastest ride).
-    var lastAvoided: [AvoidedRoad] { lock.withLock { _lastAvoided } }
     /// Called when a reroute fails: Ferrostar swallows the error and keeps the current route.
     var onFailure: @Sendable () -> Void = {}
     /// Ride this route (S7d): reroutes go back onto the cycle route through its vias still ahead, not straight to the end.
@@ -59,15 +56,14 @@ final class PlannedRouteProvider: CustomRouteProvider, @unchecked Sendable {
                 guard let option = try await follow.plan(from, Self.viasAhead(follow.vias, from: from), LatLon(lat: to.lat, lon: to.lng), heading)
                 else { throw Failure.noRoute }
                 let route = try RideSession.route(from: option)
-                lock.withLock { _lastOption = option; _lastAvoided = [] }
+                lock.withLock { _lastOption = option }
                 return [route]
             }
             let planned = try await plan(from, LatLon(lat: to.lat, lon: to.lng), heading)
             let choice = self.choice
             guard let option = Self.pick(planned, choice: choice) else { throw Failure.noRoute }
             let route = try RideSession.route(from: option)
-            let avoided = if case let .options(o) = planned, choice == .best { o.avoided } else { [AvoidedRoad]() }
-            lock.withLock { _lastOption = option; _lastAvoided = avoided }
+            lock.withLock { _lastOption = option }
             return [route]
         } catch {
             onFailure()

@@ -375,24 +375,20 @@ struct RideScreenStateTests {
         #expect(RideScreenState(AppSamples.ride(at: 120)).map.nearWindows.map(\.start) == [0])
     }
 
-    @Test func avoidedRoadsShowOnlyNearTheRider() {
-        let piave = AvoidedRoad(name: "Viale Piave", meters: 400, reason: "Rails along lane",
-                                shape: [LatLon(lat: 45.4740, lon: 9.2050), LatLon(lat: 45.4700, lon: 9.2060)])
-        let near = RideScreenState.avoidedNear(LatLon(lat: 45.4720, lon: 9.2080), [piave])       // ≈ 160 m from the line
-        #expect(near.map(\.reason) == ["Skipping Viale Piave: rails"])
-        #expect(RideScreenState.avoidedNear(LatLon(lat: 45.4800, lon: 9.2200), [piave]).isEmpty)   // ≈ 1.4 km
-        #expect(AvoidedRoad(name: "Steps", meters: 120, reason: "Steps", shape: []).ridingTag == "Skipping steps")
-    }
-
-    @Test func thePillShowsWhatIsUnderTheWheelsAndForHowLong() {
+    @Test func theEdgeJustPastATurn() {
         let shape = [LatLon(lat: 45.47, lon: 9.20), LatLon(lat: 45.47, lon: 9.2064), LatLon(lat: 45.47, lon: 9.2128)]
         var a = RouteAnalysis(shape: shape)
         a.edges = [RouteEdge(wayId: 1, lengthKm: 0.25, roadClass: "residential", beginShapeIndex: 0, endShapeIndex: 1),
                    RouteEdge(wayId: 2, lengthKm: 0.25, roadClass: "secondary", beginShapeIndex: 1, endShapeIndex: 2)]
-        let run = RideScreenState.roadType(a, at: 340)
-        #expect(run?.category == .quiet)
-        #expect(abs((run?.meters ?? 0) - 160) < 5)
-        #expect(RideScreenState.roadType(a, at: 600)?.category == .mixed)
+        #expect(RideScreenState.edge(a, past: 100)?.wayId == 1)
+        #expect(RideScreenState.edge(a, past: t(a, 1) - 2)?.wayId == 2)      // a turn at the corner: the way after it
+        #expect(RideScreenState.edge(a, past: 2000) == nil)
+    }
+
+    private func t(_ a: RouteAnalysis, _ i: Int) -> Double { RouteAnalyzer.cumulative(a.shape)[i] }
+
+    @Test func ridingShowsNoAvoidedRoads() {
+        #expect(RideScreenState(AppSamples.ride()).map.avoided.isEmpty)
     }
 }
 
@@ -401,6 +397,37 @@ struct RideTurnTests {
         #expect(RideTurn.street("Turn right.") == nil)
         #expect(RideTurn.street("Viale Giovanni Brahms") == "Viale Giovanni Brahms")
         #expect(RideTurn.street(" ") == nil)
+    }
+
+    @Test func unnamedWaysAreNamedByKind() {
+        func edge(_ use: String) -> RouteEdge {
+            RouteEdge(wayId: 1, lengthKm: 0.1, use: use, roadClass: "service_other", beginShapeIndex: 0, endShapeIndex: 1)
+        }
+        #expect(RideTurn.wayKind(edge("cycleway")) == "the cycleway")
+        #expect(RideTurn.wayKind(edge("footway")) == "the footpath")
+        #expect(RideTurn.wayKind(edge("path")) == "the path")
+        #expect(RideTurn.wayKind(edge("track")) == "the track")
+        #expect(RideTurn.wayKind(edge("service_road")) == "the service road")
+        #expect(RideTurn.wayKind(edge("living_street")) == "the side street")
+        #expect(RideTurn.wayKind(edge("road")) == "the road")
+    }
+
+    @Test func theChipNamesAnUnnamedWay() {
+        let shape = [LatLon(lat: 45.47, lon: 9.20), LatLon(lat: 45.47, lon: 9.2064), LatLon(lat: 45.47, lon: 9.2128)]
+        var a = RouteAnalysis(shape: shape)
+        a.edges = [RouteEdge(wayId: 1, lengthKm: 0.25, use: "road", roadClass: "residential", beginShapeIndex: 0, endShapeIndex: 1),
+                   RouteEdge(wayId: 2, lengthKm: 0.25, use: "path", roadClass: "service_other", beginShapeIndex: 1, endShapeIndex: 2)]
+        // At 100 m: a right turn 50 m on (still on way 1, ≈ 500 m long), then a slight right onto way 2 after 400 m.
+        var turn = RideTurn(maneuver: .right, meters: 50, street: Maneuver.right.spoken,
+                            then: .init(maneuver: .slightRight, street: "", gap: 400), secondsLeft: 60, metersLeft: 800)
+        turn.nameWays(a, position: 100)
+        #expect(turn.kind == "the road")
+        #expect(turn.then?.label == "onto the path")
+        // A named way keeps its name.
+        var named = RideTurn(maneuver: .right, meters: 50, street: "Via Pacini",
+                             then: .init(maneuver: .left, street: "Via Celoria", gap: 150), secondsLeft: 60, metersLeft: 400)
+        named.nameWays(a, position: 100)
+        #expect(named.kind == nil && named.then?.label == "Via Celoria")
     }
 }
 

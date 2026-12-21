@@ -391,7 +391,7 @@ struct RidingScreen: View {
 
     /// The chip at its usual height: a turn without a "Then" line (not rerouting).
     private var chipIsPlainTurn: Bool {
-        if case let .turn(turn, _, _) = state.top { return turn.thenSoon == nil }
+        if case let .turn(turn) = state.top { return turn.thenSoon == nil }
         return false
     }
 
@@ -399,10 +399,10 @@ struct RidingScreen: View {
         switch state.top {
         case .rerouting:
             RerouteBanner(compact: true, fill: fill)
-        case let .turn(turn, _, _):
-            // The chip drops the road-type pill (the line shows the way) and names the following turn only when close.
+        case let .turn(turn):
+            // The chip names the following turn only when close; an unnamed way by its kind ("onto the path").
             ManeuverBanner(maneuver: turn.maneuver, distance: RideSession.distance(turn.meters), street: turn.street,
-                           then: turn.thenSoon.map { ($0.maneuver, $0.street) }, stage: state.stage, meters: turn.meters,
+                           spokenStreet: turn.kind, then: turn.thenSoon.map { ($0.maneuver, $0.label) }, stage: state.stage, meters: turn.meters,
                            compact: true, fill: fill)
         }
     }

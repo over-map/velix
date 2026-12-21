@@ -29,7 +29,6 @@ final class ComponentSnapshotTests: XCTestCase {
     func testTransitSuggestionRow() { check("TransitSuggestionRow") }
     func testTransitCard() { check("TransitCard") }
     func testManeuverBanner() { check("ManeuverBanner") }
-    func testRoadTypePill() { check("RoadTypePill") }
     func testMapControlStack() { check("MapControlStack") }
     func testNextHazardCard() { check("NextHazardCard") }
     func testEtaBar() { check("EtaBar") }
