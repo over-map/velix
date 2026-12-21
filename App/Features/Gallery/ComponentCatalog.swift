@@ -92,7 +92,7 @@ enum ComponentCatalog {
         },
         // Filippo, 21 Dec: an unnamed way by its kind.
         e("ManeuverBanner", "chipUnnamed", width: nil) {
-            ManeuverBanner(maneuver: .slightRight, distance: "40 m", street: "Path", spokenStreet: "the path",
+            ManeuverBanner(maneuver: .slightRight, distance: "40 m", street: Maneuver.slightRight.spoken, spokenStreet: "the path",
                            then: (.left, "onto the cycleway"), compact: true)
         },
         e("ManeuverBanner", "chipRerouting", width: nil) { RerouteBanner(compact: true) },

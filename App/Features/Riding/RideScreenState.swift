@@ -24,10 +24,8 @@ struct RideTurn: Equatable, Sendable {
     /// Where the maneuver is, in metres from the route's start (the current step's end, ``StepSync``): fixed for the
     /// whole step, unlike `meters`, which follows each fix.
     var along: Double?
-    /// An unnamed way's kind ("the path"), shown "Path" instead of repeating the maneuver.
+    /// An unnamed way's kind ("the path"), for VoiceOver: "Turn right in 40 metres onto the path".
     var kind: String? = nil
-    /// The street line: the name, else the way's kind ("Path"), else the maneuver ("Turn right").
-    var label: String { kind.map { $0.dropFirst(4).prefix(1).uppercased() + $0.dropFirst(5) } ?? street }
     /// Where the maneuver is along the route: its step's end, else guessed from the rider's position.
     func at(from position: Double) -> Double { along ?? position + meters }
 
@@ -199,7 +197,7 @@ struct RideScreenState: Equatable {
         map.end = full.last
         map.place = r.destination.location
         if !r.chevron, let rider = r.rider { map.puck = rider; map.heading = r.heading }
-        // Following, the street of the turn after next, while the chip shows it (not in the overview or a pan).
+        // Following, the street of the next turn just past it (not in the overview or a pan: the camera isn't there).
         if r.chevron, !r.rerouting, !r.arriving, let turn = r.turn {
             map.street = Self.street(turn, position: r.track.position, track: r.track)
         }
@@ -209,22 +207,24 @@ struct RideScreenState: Equatable {
     /// How far past the turn the street tag sits: on the new street, clear of the corner.
     static let streetPast = 35.0
 
+    /// Under this distance the turn is reached: the rider is already on its street, so no tag.
+    static let streetReached = 10.0
+
     /// How far from the guessed turn its shape vertex may be.
     static let turnSnap = 20.0
 
-    /// The map tag names the street of the turn after next, and only while the chip shows it as "Then" (Filippo,
-    /// 21 Dec: the chip already names the next street, so the tag repeated it). Placed ``streetPast`` beyond that turn,
-    /// on its side. None for an unnamed way, going straight on, a merge or arriving, or when the route ends first.
-    /// The next turn's place is its step's end (else its shape vertex), so the tag holds still as the distance to it
-    /// wobbles from fix to fix (Filippo, 8 Dec: it flickered).
+    /// The next turn's street on the route, ``streetPast`` beyond the turn; none on an unnamed way ("Turn right."),
+    /// for going straight on, a merge or a name change (the street being ridden, not a turn: Filippo, 23 Nov), once
+    /// the turn is reached, or when the route ends first. The turn's place is its step's end (else its shape vertex),
+    /// so the tag holds still as the distance to it wobbles from fix to fix (Filippo, 8 Dec: it flickered, twice a second
+    /// as two updates per fix disagreed by a few metres).
     static func street(_ turn: RideTurn, position: Double, track: RouteTrack) -> MapRouteModel.Street? {
-        guard let then = turn.thenSoon, let gap = then.gap, !then.street.isEmpty,
-              ![.arrive, .straight, .merge].contains(then.maneuver) else { return nil }
+        guard turn.street != turn.maneuver.spoken, !turn.street.isEmpty, turn.meters >= streetReached,
+              ![.arrive, .straight, .merge].contains(turn.maneuver) else { return nil }
         let guess = position + turn.meters
-        let next = turn.along ?? track.vertex(near: guess, within: turnSnap) ?? (guess / 10).rounded() * 10
-        let at = next + gap + streetPast
+        let at = (turn.along ?? track.vertex(near: guess, within: turnSnap) ?? (guess / 10).rounded() * 10) + streetPast
         guard at < track.length else { return nil }
-        return .init(at: track.point(at: at), name: then.street, side: side(of: then.maneuver))
+        return .init(at: track.point(at: at), name: turn.street, side: side(of: turn.maneuver))
     }
 
     /// The side a turn goes to (a roundabout's exit isn't known: right, as traffic goes round it in most of Europe).

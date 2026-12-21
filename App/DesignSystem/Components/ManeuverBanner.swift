@@ -16,7 +16,7 @@ struct ManeuverBanner: View {
     /// Metres to the maneuver, for the VoiceOver announcements at 100 m and 30 m (P8); nil in snapshots.
     var meters: Double?
     /// The riding chip (Filippo, 9 Dec, layout A "corner chips": map first): a smaller tile and type, as wide as its
-    /// content. The caller passes `then` only when that turn comes soon after.
+    /// content; no street line except on arrival (21 Dec: the map's street tag names it). The caller passes `then` only when that turn comes soon after.
     var compact = false
     /// The chip spans the width it is given (the landscape column, as wide as the ETA pill).
     var fill = false
@@ -45,9 +45,13 @@ struct ManeuverBanner: View {
                     .foregroundStyle(Color.velix.accentInk)
                     .frame(width: 60, height: 60)
                     .background(Color.velix.accent, in: RidingChrome.innerShape)
+                // The street is on the map, by the turn (StreetTag), so the chip names it only on arrival (Filippo,
+                // 21 Dec: the name showed twice). VoiceOver still reads it.
                 VStack(alignment: .leading, spacing: 2) {
                     Text(distance).velixType(.ridingNumber).lineLimit(1)
-                    Text(street).velixType(.ridingLabel).lineLimit(1).truncationMode(.tail)
+                    if maneuver == .arrive {
+                        Text(street).velixType(.ridingLabel).lineLimit(1).truncationMode(.tail)
+                    }
                 }
                 .foregroundStyle(Color.velix.ink)
             }

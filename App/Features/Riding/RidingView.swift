@@ -401,7 +401,7 @@ struct RidingScreen: View {
             RerouteBanner(compact: true, fill: fill)
         case let .turn(turn):
             // The chip names the following turn only when close; an unnamed way by its kind ("onto the path").
-            ManeuverBanner(maneuver: turn.maneuver, distance: RideSession.distance(turn.meters), street: turn.label,
+            ManeuverBanner(maneuver: turn.maneuver, distance: RideSession.distance(turn.meters), street: turn.street,
                            spokenStreet: turn.kind, then: turn.thenSoon.map { ($0.maneuver, $0.label) }, stage: state.stage, meters: turn.meters,
                            compact: true, fill: fill)
         }

@@ -116,30 +116,26 @@ struct RouteTrackTests {
         #expect(abs(t.remaining - 500) < 20)
     }
 
-    /// Filippo, 21 Dec: the chip names the next street, so the map tag names the one after, and only while the chip
-    /// shows it as "Then".
-    @Test func theTagNamesTheStreetAfterTheNextTurn() throws {
+    @Test func theNextStreetSitsJustPastTheTurn() throws {
         var t = RouteTrack(shape: shape)
-        t.update(LatLon(lat: 45.4701, lon: 9.2064))          // 500 m along: a right turn 400 m ahead, then the left corner
-        let then = RideTurn.Then(maneuver: .left, street: "Via Pacini", gap: 100)
-        let turn = RideTurn(maneuver: .right, meters: 400, street: "Via Ampère", then: then, secondsLeft: 300, metersLeft: 1500)
+        t.update(LatLon(lat: 45.4701, lon: 9.2064))          // 500 m along: the left turn 500 m ahead
+        let turn = RideTurn(maneuver: .left, meters: 500, street: "Via Pacini", secondsLeft: 300, metersLeft: 1500)
         let s = try #require(RideScreenState.street(turn, position: t.position, track: t))
         #expect(s.name == "Via Pacini")
-        #expect(s.side == .left)                              // the following turn's side
+        #expect(s.side == .left)                              // a left turn: the tag reaches right, off the line
         #expect(s.at.lon > 9.2127 && s.at.lat > 45.4701)     // on the new street, north of the corner
         #expect(abs(Geo.distance(s.at, shape[1]) - RideScreenState.streetPast) < 15)
-        // No "Then" line (the following turn is far), none at all, or an unnamed way: no tag.
-        var far = turn; far.then?.gap = RideTurn.thenWithin + 1
-        #expect(RideScreenState.street(far, position: t.position, track: t) == nil)
-        var alone = turn; alone.then = nil
-        #expect(RideScreenState.street(alone, position: t.position, track: t) == nil)
-        var unnamed = turn; unnamed.then?.street = ""; unnamed.then?.kind = "the path"
+        // No name ("Turn left." on an unnamed way), straight on, arriving: no tag.
+        let unnamed = RideTurn(maneuver: .left, meters: 500, street: Maneuver.left.spoken, secondsLeft: 300, metersLeft: 1500)
         #expect(RideScreenState.street(unnamed, position: t.position, track: t) == nil)
-        // Arriving, a merge or a name change isn't a turn into a street (Filippo, 23 Nov).
-        for m in [Maneuver.arrive, .merge, .straight] {
-            var not = turn; not.then?.maneuver = m
-            #expect(RideScreenState.street(not, position: t.position, track: t) == nil)
-        }
+        let arrive = RideTurn(maneuver: .arrive, meters: 1500, street: "Politecnico", secondsLeft: 300, metersLeft: 1500)
+        #expect(RideScreenState.street(arrive, position: t.position, track: t) == nil)
+        // A merge or a name change is not a turn: its "street" is the one being ridden (Filippo, 23 Nov: the tag sat
+        // before the real turn, naming the street he was on). Nor once the turn is reached: the rider is on it.
+        let merge = RideTurn(maneuver: .merge, meters: 500, street: "Via Pacini", secondsLeft: 300, metersLeft: 1500)
+        #expect(RideScreenState.street(merge, position: t.position, track: t) == nil)
+        let reached = RideTurn(maneuver: .left, meters: 5, street: "Via Pacini", secondsLeft: 300, metersLeft: 1500)
+        #expect(RideScreenState.street(reached, position: t.position, track: t) == nil)
     }
 
     /// Filippo, 8 Dec: the tag flickered. Position + metres to the turn wobbles by a few metres from fix to fix, and
@@ -147,15 +143,23 @@ struct RouteTrackTests {
     @Test func theStreetTagHoldsStillAsTheFixesWobble() throws {
         var t = RouteTrack(shape: shape)
         t.update(LatLon(lat: 45.4701, lon: 9.2064))
-        let turnAt = t.along[1] - 100
-        let then = RideTurn.Then(maneuver: .left, street: "Via Pacini", gap: 100)
-        var stepped = RideTurn(maneuver: .right, meters: 380, street: "Via Ampère", then: then, secondsLeft: 300, metersLeft: 1500)
+        let turnAt = t.along[1]
+        var places = Set<String>()
+        for wobble in stride(from: -6.0, through: 6.0, by: 1.5) {
+            let turn = RideTurn(maneuver: .left, meters: turnAt - t.position + wobble, street: "Via Pacini",
+                                secondsLeft: 300, metersLeft: 1500)
+            let s = try #require(RideScreenState.street(turn, position: t.position, track: t))
+            places.insert("\(s.at.lat),\(s.at.lon)")
+        }
+        #expect(places.count == 1)
+        // With its step's end known, the tag sits there whatever the distance says (two updates per fix disagreed).
+        var stepped = RideTurn(maneuver: .left, meters: 480, street: "Via Pacini", secondsLeft: 300, metersLeft: 1500)
         stepped.along = turnAt
         let a = try #require(RideScreenState.street(stepped, position: t.position, track: t))
-        stepped.meters = 420
+        stepped.meters = 520
         let b = try #require(RideScreenState.street(stepped, position: t.position + 3, track: t))
         #expect(a.at == b.at)
-        #expect(abs(Geo.distance(a.at, t.point(at: t.along[1] + RideScreenState.streetPast))) < 0.01)
+        #expect(abs(Geo.distance(a.at, t.point(at: turnAt + RideScreenState.streetPast))) < 0.01)
     }
 
     @Test func theStreetTagStandsOnTheTurnsSide() {
@@ -418,13 +422,12 @@ struct RideTurnTests {
                             then: .init(maneuver: .slightRight, street: "", gap: 400), secondsLeft: 60, metersLeft: 800)
         turn.nameWays(a, position: 100)
         #expect(turn.kind == "the road")
-        #expect(turn.label == "Road")
         #expect(turn.then?.label == "onto the path")
         // A named way keeps its name.
         var named = RideTurn(maneuver: .right, meters: 50, street: "Via Pacini",
                              then: .init(maneuver: .left, street: "Via Celoria", gap: 150), secondsLeft: 60, metersLeft: 400)
         named.nameWays(a, position: 100)
-        #expect(named.label == "Via Pacini" && named.then?.label == "Via Celoria")
+        #expect(named.kind == nil && named.then?.label == "Via Celoria")
     }
 }
 
