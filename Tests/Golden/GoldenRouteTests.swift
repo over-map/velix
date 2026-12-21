@@ -27,6 +27,7 @@ struct GoldenTrip: Sendable, CustomStringConvertible {
         .init(id: 11, name: "Via Soave → Monza", from: .init(lat: 45.447767, lon: 9.1963936), to: .init(lat: 45.5845, lon: 9.2744)),
         .init(id: 12, name: "Grugnotorto, east → west (GruBrìa GR6)", from: .init(lat: 45.5855, lon: 9.2090), to: .init(lat: 45.5858, lon: 9.1690)),
         .init(id: 13, name: "Pavia → Abbiategrasso (Dorsale Sesto Calende–Pavia)", from: .init(lat: 45.1886, lon: 9.1446), to: .init(lat: 45.3986, lon: 8.9188)),
+        .init(id: 14, name: "Via Soave → Foro Buonaparte (Decathlon)", from: .init(lat: 45.447767, lon: 9.1963936), to: .init(lat: 45.46845, lon: 9.18257)),
     ]
 }
 
@@ -38,6 +39,20 @@ enum GoldenPack {
         else { return false }
         return hazardsSchema(d.appending(path: "hazards.sqlite")) >= 2
     }
+
+    /// Packs built after 20 Dec count Milan's setts (`milanese_paving`, `cobblestone:flattened`) as cobbles; trip 14
+    /// checks them only then, so CI on a pull request (still on the published pack) doesn't fail before it's rebuilt.
+    static let knowsMilaneseSetts: Bool = {
+        guard let d = directory else { return false }
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(d.appending(path: "hazards.sqlite").path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return false }
+        defer { sqlite3_close(db) }
+        var stmt: OpaquePointer?
+        let sql = "SELECT 1 FROM hazards WHERE type = 'cobbles' AND detail LIKE 'milanese_paving%' LIMIT 1"
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW
+    }()
 
     private static func hazardsSchema(_ url: URL) -> Int {
         var db: OpaquePointer?
@@ -153,6 +168,7 @@ enum GoldenExpectations {
         case (7, .cargo, .neverAlongTramRails): true // Darsena start: tram rails along Ripa di Porta Ticinese
         case (8, .cargo, .noStepsOrGaps): true      // cycle barrier on the way into Monza (OSM n2704536133)
         case (8, .cargo, .noCobbles): true          // ... named first when 28 m of Monza's cobbles remain too
+        case (8, .cargo, .bikeLanesOnly): true      // ... or when the closest route starts lane-less on Piazza Duca d'Aosta (21 Dec data)
         case (4, .cargo, .noCobbles): true          // cobbled destination in Brera
         case (5, .cargo, _): true                    // through the cobbled, pedestrian centre
         case (10, .cargo, .maxGrade6): true          // Città Alta is steep
@@ -161,6 +177,7 @@ enum GoldenExpectations {
         case (12, .cargo, .bikeLanesOnly), (12, .cargo, .noStepsOrGaps): true  // Grugnotorto park: cycle barriers, lane-less links
         case (13, .cargo, .noCobbles), (13, .cargo, .bikeLanesOnly): true  // country roads without lanes, cobbles in Pavia
         case (11, .cargo, .bikeLanesOnly): true     // one-ways followed (16 Dec): the lane-less way north out of Milan
+        case (14, .cargo, .noCobbles): true          // flattened cobbles on Via Antonio Banfi near the start (20 Dec)
         default: false
         }
     }
@@ -171,6 +188,7 @@ enum GoldenExpectations {
 
     static func check(trip: Int, type: RideType, options o: RouteOptions) {
         let best = o.best.analysis, fastest = o.fastestAnalysis
+        let fastestBreaksRules = !RuleChecker.violations(of: RuleSet.defaults(for: type).active, in: fastest).isEmpty
         switch type {
         case .road:
             #expect(best.meters(.unpaved) <= GoldenExpectations.roadUnpavedAllowance(trip: trip),
@@ -183,8 +201,9 @@ enum GoldenExpectations {
             }
         case .ebike:
             // 14 Dec (critique §1): E-bike's Best keeps off busy roads within its +20 %.
-            // Trip 5: with one-ways followed the way round Porta Romana's tram rails is busier than Fastest (rules first).
-            if trip != 5 {
+            // Rules first: where Fastest breaks one, Best may be busier to keep it (trip 5: the way round Porta Romana's
+            // tram rails; trip 10 on December's data: a walking stretch up to Città Alta).
+            if !fastestBreaksRules {
                 #expect(best.busyMeters <= fastest.busyMeters + 1, "E-bike Best busier than Fastest: \(Int(best.busyMeters)) m")
             }
             if [8, 12].contains(trip) {
@@ -193,8 +212,10 @@ enum GoldenExpectations {
         case .cargo:
             #expect(best.maxGrade <= 6 || best.edges.filter { $0.meters >= 30 }.allSatisfy { max($0.maxUpwardGrade, $0.maxDownwardGrade) <= 6 })
         case .gravel:
-            // 14 Dec (critique §1): Gravel's Best keeps off busy roads within its +35 %.
-            #expect(best.busyMeters <= fastest.busyMeters + 1, "Gravel Best busier than Fastest: \(Int(best.busyMeters)) m")
+            // 14 Dec (critique §1): Gravel's Best keeps off busy roads within its +35 % (rules first, as for E-bike).
+            if !fastestBreaksRules {
+                #expect(best.busyMeters <= fastest.busyMeters + 1, "Gravel Best busier than Fastest: \(Int(best.busyMeters)) m")
+            }
             if trip == 7 || trip == 8 {
                 #expect(best.busyMeters < 2500, "Gravel Best on busy roads: \(Int(best.busyMeters)) m")
             }
@@ -231,6 +252,14 @@ enum GoldenExpectations {
             // their one-ways, so they're no longer expected; Best still keeps off the Bastioni and Ripamonti.
             #expect(best.busyMeters < 3200, "City Best on lane-less main roads: \(Int(best.busyMeters)) m")
             #expect(best.turns <= fastest.turns + 12, "City Best turns \(best.turns), Fastest \(fastest.turns)")
+        }
+        if trip == 14, type == .city, GoldenPack.knowsMilaneseSetts {
+            // Filippo's ride of 20 Dec: these streets are setts with granite strips (OSM cobblestone:flattened, or
+            // paving_stones with surface_bike=milanese_paving), which the pack read as plain paving until then. They
+            // count as mild cobbles (Filippo, 20 Dec): Best may still ride them, but the route must know they're cobbles.
+            func on(_ names: [String]) -> Double { best.edges.filter { names.contains($0.name ?? "") }.reduce(0) { $0 + $1.meters } }
+            let setts = ["Via della Chiusa", "Via Olmetto", "Via dei Piatti", "Via San Maurilio", "Via Bocchetto"]
+            #expect(best.meters(.cobbles) >= on(setts) * 0.8, "City Best on Milan's setts: \(Int(on(setts))) m, cobbles \(Int(best.meters(.cobbles))) m")
         }
         if let cap = type.bestTimeCap, let f = o.fastest {
             #expect(o.best.seconds <= RoutePlanner.bestLimit(fastestSeconds: f.seconds, cap: cap),

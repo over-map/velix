@@ -23,7 +23,7 @@ import math
 import osmium
 import shapely
 
-from common import cobble_class, load_config, log, out_dir
+from common import cobble_class, cobble_surface, load_config, log, out_dir
 
 BIKE_OK = {"yes", "designated", "permissive", "dismount", "use_sidepath", "destination"}
 FOOT_OK = {"yes", "designated", "permissive"}
@@ -247,7 +247,7 @@ def transform(src, dst):
         if kind:
             # Rough cobbles reach Valhalla as gravel (avoided, slow); smooth and mild ones as paving stones (ridden at
             # normal speed; Velix's "No cobbles" rule still counts mild ones at a third, see RuleChecker).
-            tags["velix:surface"] = tags["surface"]
+            tags["velix:surface"] = cobble_surface(tags)
             tags["surface"] = "gravel" if kind == "rough" else "paving_stones"
             changed += 1
             touched = True
