@@ -100,7 +100,7 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unc
     }
 }
 
-/// An installed pack: `RegionPack/versions/<version>/` with the unpacked files and its manifest.
+/// An installed pack: `RegionPack/versions/<version>-<built>/` (`<version>/` before 21 Dec 2026) with the unpacked files and its manifest.
 struct InstalledRegionPack: Equatable, Sendable {
     let directory: URL
     let manifest: RegionPackManifest
@@ -205,10 +205,10 @@ struct RegionPackInstaller: Sendable {
         let manifest = try RegionPackManifest.decode(manifestData)
         // Staging for this version only: leftovers of other versions can't be resumed.
         for old in (try? fm.contentsOfDirectory(at: stagingRoot, includingPropertiesForKeys: nil)) ?? []
-        where old.lastPathComponent != manifest.version && !old.lastPathComponent.hasPrefix("manifest-") {
+        where old.lastPathComponent != manifest.release && !old.lastPathComponent.hasPrefix("manifest-") {
             try? fm.removeItem(at: old)
         }
-        let staging = stagingRoot.appending(path: manifest.version, directoryHint: .isDirectory)
+        let staging = stagingRoot.appending(path: manifest.release, directoryHint: .isDirectory)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         let stagedManifest = staging.appending(path: "manifest.json")
         try? fm.removeItem(at: stagedManifest)
@@ -254,10 +254,10 @@ struct RegionPackInstaller: Sendable {
         }
         let versions = root.appending(path: "versions", directoryHint: .isDirectory)
         try fm.createDirectory(at: versions, withIntermediateDirectories: true)
-        let target = versions.appending(path: manifest.version, directoryHint: .isDirectory)
+        let target = versions.appending(path: manifest.release, directoryHint: .isDirectory)
         if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
         try fm.moveItem(at: staging, to: target)
-        try Self.writeCurrent(manifest.version, root: root)
+        try Self.writeCurrent(manifest.release, root: root)
         if let previous, previous.directory.standardizedFileURL != target.standardizedFileURL {
             try? fm.removeItem(at: previous.directory)
         }
