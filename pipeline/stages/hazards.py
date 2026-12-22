@@ -3,8 +3,9 @@
 Types (names match the hazard glyphs in design/assets/glyphs/hazard-*.svg):
   tram     tram-rail crossing point (railway=tram_level_crossing/tram_crossing nodes + geometric crossings)
   along    tram rail running within 3 m and < 20° of a cycle-usable way for > 30 m
-  cobbles  surface (or surface_bike, unless asphalt)=sett|cobblestone[:*]|unhewn_cobblestone|milanese_paving on a cycle-usable way; detail "<surface> · mild" for small,
-           well-laid cobbles (common.cobble_class), none for smooth ones
+  cobbles  surface (or surface_bike, unless asphalt)=sett|cobblestone[:*]|unhewn_cobblestone|milanese_paving|paving_stones
+           (paving_stones only off car-free ways) on a cycle-usable way; detail "<surface> · mild" for setts, cobbles
+           and stone on car-free ways (common.cobble_class), none for smooth ones
   steps    highway=steps
   gap      barrier node on a cycle-usable way (bollard, gate, cycle_barrier…), or maxwidth < 1 m
   dismount bicycle=dismount, or a pedestrian street/area where bicycles aren't allowed

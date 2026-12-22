@@ -103,36 +103,41 @@ def log(msg: str) -> None:
     print(f"[{Path(sys.argv[0]).stem}] {msg}", flush=True)
 
 
-COBBLE_SURFACES = {"sett", "cobblestone", "unhewn_cobblestone", "milanese_paving"}
+# Stone surfaces a bike feels, split by how they ride on a street (Filippo, 22 Dec, applied everywhere): flat slabs
+# and Milan's stripped setts (`paving_stones`, `milanese_paving`) and unhewn cobbles are the big, worst ones (Via
+# Bocchetto, Via San Maurilio); setts and ordinary cobbles (`sett`, `cobblestone[:*]`) are small and rideable (Via
+# delle Asole, Via Cardinale Federico). Before 22 Dec it was the other way round: setts rough, milanese_paving mild
+# (20 Dec) and paving_stones not counted at all.
+BIG_STONE = {"paving_stones", "milanese_paving", "unhewn_cobblestone"}
+SMALL_STONE = {"sett", "cobblestone"}
+COBBLE_SURFACES = BIG_STONE | SMALL_STONE
 CAR_FREE = {"footway", "pedestrian", "cycleway", "path", "bridleway"}
 
 
 SMOOTH_PAVED = {"asphalt", "concrete", "concrete:plates"}
-# Setts laid with smooth granite strips for wheels (Milan's `milanese_paving`) or flattened cobbles: rideable, but
-# still stone (Filippo, 20 Dec: count them as mild, so the "No cobbles" rule sees them without City trading them for
-# lane-less main roads). Only where `surface` isn't already plain cobbles: `sett` + milanese_paving stays rough, as before.
-STRIPPED_SETTS = {"milanese_paving", "cobblestone:flattened"}
 
 
 def cobble_surface(tags) -> str | None:
-    """The cobbled surface a bike rides on, or None. `surface_bike` (where riders ride) wins over `surface`, except on
+    """The stone surface a bike rides on, or None. `surface_bike` (where riders ride) wins over `surface`, except on
     an asphalt or concrete street (Via Laghetto, Milan: asphalt with surface_bike=sett rides as asphalt, Filippo
-    20 Dec). Any `cobblestone:*` variant counts, and so does Milan's `milanese_paving`. Ride of 20 Dec: Via della
-    Chiusa (cobblestone:flattened) and Via Olmetto (paving_stones + surface_bike=milanese_paving) reached Valhalla as
-    plain paving."""
+    20 Dec). Any `cobblestone:*` variant counts. Plain `paving_stones` on a car-free way (a square, a park path) is
+    ordinary paving and not counted, as before 22 Dec."""
     s = tags.get("surface")
     if tags.get("surface_bike") and s not in SMOOTH_PAVED:
         s = tags["surface_bike"]
     if not s:
         return None
+    if s == "paving_stones" and tags.get("highway") in CAR_FREE:
+        return None
     return s if s in COBBLE_SURFACES or s.startswith("cobblestone:") else None
 
 
 def cobble_class(tags) -> str | None:
-    """How rough a cobbled way rides (Filippo, 19 Oct): None if not cobbled, else "smooth", "mild" or "rough".
-    OSM smoothness decides where tagged (≈ 9 % of Lombardy's cobbles); otherwise cobbles on car-free paths are small
-    and well laid (a garden path's porphyry), and on streets they are big and worn by traffic and trams (Ripamonti)."""
-    if cobble_surface(tags) is None:
+    """How rough a stone way rides: None if not stone, else "smooth", "mild" or "rough". OSM smoothness decides
+    where tagged; otherwise small stones (setts, cobbles) are mild, and big ones (paving stones, milanese paving,
+    unhewn cobbles) are rough on streets and mild on car-free paths (a garden path's porphyry, 19 Oct)."""
+    surface = cobble_surface(tags)
+    if surface is None:
         return None
     smooth = tags.get("smoothness")
     if smooth in {"excellent", "good"}:
@@ -141,6 +146,6 @@ def cobble_class(tags) -> str | None:
         return "mild"
     if smooth:
         return "rough"
-    if cobble_surface(tags) in STRIPPED_SETTS and tags.get("surface") not in {"sett", "cobblestone", "unhewn_cobblestone"}:
-        return "mild"  # stripped setts on a way not tagged as plain cobbles (sett + milanese_paving stays rough)
+    if surface not in BIG_STONE:
+        return "mild"
     return "mild" if tags.get("highway") in CAR_FREE else "rough"
