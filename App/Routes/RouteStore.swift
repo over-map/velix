@@ -67,10 +67,9 @@ enum RouteFilter: Hashable, Sendable {
         case .mtb: r.kind == .mtb
         case let .fits(type):
             switch type {
-            case .city, .ebike, .cargo: r.kind == .bicycle && r.unpavedShare <= 0.1
+            case .city, .ebike: r.kind == .bicycle && r.unpavedShare <= 0.1
             case .road: r.kind == .bicycle && r.unpavedShare <= 0.03
-            case .gravel: r.unpavedShare >= 0.2
-            case .mtb: r.kind == .mtb || r.unpavedShare >= 0.5
+            case .offroad: r.kind == .mtb || r.unpavedShare >= 0.2
             }
         }
     }
@@ -184,9 +183,7 @@ extension RideType {
         case .city: 16
         case .ebike: 22
         case .road: 25
-        case .gravel: 18
-        case .mtb: 15
-        case .cargo: 13
+        case .offroad: 16
         }
     }
 

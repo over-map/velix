@@ -4,8 +4,9 @@ import Foundation
 struct AppState: Codable, Equatable, Sendable {
     var onboarded = false
     var rideType: RideType = .city
-    /// Rule switches per ride type; a type not listed uses its defaults.
-    var rules: [RideType: Set<Rule>] = [:]
+    /// What Best avoids, for every ride type (You; Filippo, 22–23 Dec). Before, each type had rule switches and
+    /// one-ways were a switch of their own: ``migratedAvoid(rideType:rules:followOneways:)`` reads them once.
+    var avoid: Set<Avoid> = Avoid.defaults
     var home: Place?
     var work: Place?
     /// Newest first.
@@ -14,10 +15,6 @@ struct AppState: Codable, Equatable, Sendable {
     /// You → Offline map: Map without signal. Off by default (Filippo, 24 Nov: routing only, the map online); `nil`
     /// until chosen, see ``offlineMap(stored:mapsInstalled:)``.
     var offlineMap: Bool?
-    /// You → Routing: follow one-way restrictions. On by default (Filippo, 16 Dec: riding against a one-way is illegal
-    /// in most of Europe). A new key: the old `respectOneways` was stored as `false` by every install, chosen or not,
-    /// so it's left unread and every rider starts with one-ways followed.
-    var followOneways = true
     /// Map sheet: the map's light or dark style (Auto follows the phone).
     var mapAppearance: MapAppearance = .auto
 
@@ -28,13 +25,19 @@ struct AppState: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
         rideType = (try? c.decode(RideType.self, forKey: .rideType)) ?? .city
-        rules = (try? c.decode([RideType: Set<Rule>].self, forKey: .rules)) ?? [:]
+        if let stored = try? c.decode(Set<Avoid>.self, forKey: .avoid) {
+            avoid = stored
+        } else {
+            let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
+            avoid = Self.migratedAvoid(rideType: (try? legacy?.decode(String.self, forKey: .rideType)) ?? nil,
+                                       rules: (try? legacy?.decode(LegacyRules.self, forKey: .rules))?.byType ?? [:],
+                                       followOneways: (try? legacy?.decodeIfPresent(Bool.self, forKey: .followOneways)) ?? nil)
+        }
         home = try? c.decode(Place.self, forKey: .home)
         work = try? c.decode(Place.self, forKey: .work)
         recents = (try? c.decode([Place].self, forKey: .recents)) ?? []
         packAutoUpdate = try c.decodeIfPresent(Bool.self, forKey: .packAutoUpdate) ?? true
         offlineMap = try c.decodeIfPresent(Bool.self, forKey: .offlineMap)
-        followOneways = try c.decodeIfPresent(Bool.self, forKey: .followOneways) ?? true
         mapAppearance = (try? c.decode(MapAppearance.self, forKey: .mapAppearance)) ?? .auto
     }
 
@@ -46,11 +49,41 @@ struct AppState: Codable, Equatable, Sendable {
     static let recentsShown = 5
 
     func ruleSet(for type: RideType, litStreetsOnly: Bool = false) -> RuleSet {
-        var set = RuleSet.defaults(for: type)
-        if let enabled = rules[type] { set.enabled = enabled }
-        set.litStreetsOnly = litStreetsOnly
-        set.respectOneways = followOneways
+        RuleSet(rideType: type, avoid: avoid, litStreetsOnly: litStreetsOnly)
+    }
+
+    /// The Avoid chips from the settings before 23 Dec: the rule switches of the rider's ride type (cobbles, tram
+    /// rails, steps, walking stretches, max grade), Cargo / kids' climbs and steps, and the one-way switch.
+    static func migratedAvoid(rideType: String?, rules: [String: Set<String>], followOneways: Bool?) -> Set<Avoid> {
+        var set = Avoid.defaults
+        if followOneways == false { set.remove(.oneways) }
+        if rideType == "cargo" { set.formUnion([.climbs, .steps]) }
+        guard let type = rideType, let on = rules[type] else { return set }
+        let had: [(Avoid, String, Set<String>)] = [
+            (.cobbles, "noCobbles", ["city", "ebike", "road", "cargo"]),
+            (.rails, "neverAlongTramRails", ["city", "ebike", "cargo"]),
+            (.steps, "noStepsOrGaps", ["city", "cargo"]),
+            (.climbs, "maxGrade6", ["gravel", "mtb", "cargo"]),
+        ]
+        for (item, rule, types) in had where types.contains(type) {
+            if on.contains(rule) { set.insert(item) } else { set.remove(item) }
+        }
+        if on.contains("walkingStretches") { set.remove(.walking) }
         return set
+    }
+
+    private enum LegacyKeys: String, CodingKey { case rideType, rules, followOneways }
+
+    /// The old `[RideType: Set<Rule>]`, read as strings: a JSON array alternating type and rules.
+    private struct LegacyRules: Decodable {
+        var byType: [String: Set<String>] = [:]
+        init(from decoder: Decoder) throws {
+            var c = try decoder.unkeyedContainer()
+            while !c.isAtEnd {
+                let type = try c.decode(String.self)
+                byType[type] = try c.decode(Set<String>.self)
+            }
+        }
     }
 
     mutating func addRecent(_ place: Place) {

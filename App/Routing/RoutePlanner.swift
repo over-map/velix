@@ -73,7 +73,7 @@ struct RoutePlanner: Sendable {
     var roundBudget = 1.2
     /// Soft ride types only try to remove rule-breaking worth more than this (seconds of penalty).
     var minPenaltyWorthARound = 60.0
-    /// Signed MTB routes (the pack's `routes.sqlite`): MTB's Best seeks them (Filippo, 12 Dec). nil: MTB plans on
+    /// Signed MTB routes (the pack's `routes.sqlite`): Off-road's Best seeks them (Filippo, 12 Dec). nil: Off-road plans on
     /// off-road metres alone.
     var trails: TrailSource?
 
@@ -87,7 +87,7 @@ struct RoutePlanner: Sendable {
         // plan once more following one-ways for Best and keep the better (never worse than before the setting
         // existed). Fastest stays the free one: pure fastest, whatever Best needed (south Milan → Ripamonti, 20 Oct).
         var strictRules = rules
-        strictRules.respectOneways = true
+        strictRules.avoid.insert(.oneways)
         let strict = try await planOnce(from: origin, to: destination, heading: heading, rules: strictRules, fastest: fastest,
                                         fewerLights: false)  // planning time: the re-plan only rescues Best
         return better(free, strict, rules: rules)
@@ -98,8 +98,7 @@ struct RoutePlanner: Sendable {
         switch plan {
         case let .options(o):
             let v = RuleChecker.violations(of: rules.active, in: o.best.analysis)
-            return rules.rideType == .cargo ? !RuleChecker.hardViolations(v, rideType: .cargo).isEmpty
-                : penalty(RuleChecker.hardViolations(v, rideType: rules.rideType)) > minPenaltyWorthARound
+            return penalty(RuleChecker.hardViolations(v, rideType: rules.rideType), rules) > minPenaltyWorthARound
         case .noRouteMeetsRules, .noRoute:
             return true
         }
@@ -123,31 +122,28 @@ struct RoutePlanner: Sendable {
         let started = Date()
         let profile = try RideProfile.load(rules.rideType).adjusted(for: rules)
         let tag = rules.respectOneways ? "strict." : ""
-        let trails = rules.rideType == .mtb ? mtbTrails(from: origin, to: destination) : nil
+        let trails = rules.rideType == .offroad ? mtbTrails(from: origin, to: destination) : nil
         var fastest = fastest
         if let trails, let shape = fastest?.analysis.shape { fastest?.analysis.trailMeters = trails.meters(along: shape) }
         guard let firstBest = try await compute(profile.best, from: origin, to: destination, heading: heading, exclusions: [],
                                                 phase: tag + "best") else {
             return fastest == nil ? .noRoute
-                : .noRouteMeetsRules(rules.active.first ?? .noCobbles, rules.rideType, closest: fastest, remaining: [])
+                : .noRouteMeetsRules(rules.hard.first ?? .noWalking, rules.rideType, closest: fastest, remaining: [])
         }
 
         // Candidates: the plain Best, then reactive rounds that box out whatever still breaks a rule (few, small
         // polygons: Valhalla in valhalla-mobile slows down sharply with many). Cobbles are mostly avoided by the
         // costing itself (pack retags them, see pipeline/stages/prepare_routing.py). Then choose (see `choose`).
         var candidates = [firstBest]
-        let firstViolations = Self.roundTargets(RuleChecker.violations(of: rules.active, in: firstBest.analysis), rules: rules)
+        let firstViolations = RuleChecker.violations(of: rules.active, in: firstBest.analysis)
         var rounds = 0
-        let worthTrying = rules.rideType == .cargo ? !firstViolations.isEmpty : penalty(firstViolations) > minPenaltyWorthARound
+        let worthTrying = penalty(firstViolations, rules) > minPenaltyWorthARound
         if worthTrying {
             var current = firstBest
-            var currentPenalty = penalty(firstViolations)
-            // Cargo / kids is strict, so it gets two more rounds to find a way that meets every rule.
-            let roundsAllowed = rules.rideType == .cargo ? maxRounds + 2 : maxRounds
-            let budget = rules.rideType == .cargo ? roundBudget * 2 : roundBudget
-            while rounds < roundsAllowed, Date().timeIntervalSince(started) < budget {
-                let remaining = Self.roundTargets(RuleChecker.violations(of: rules.active, in: current.analysis), rules: rules)
-                    .sorted { Self.weight($0.rule) * $0.meters > Self.weight($1.rule) * $1.meters }
+            var currentPenalty = penalty(firstViolations, rules)
+            while rounds < maxRounds, Date().timeIntervalSince(started) < roundBudget {
+                let remaining = RuleChecker.violations(of: rules.active, in: current.analysis)
+                    .sorted { Self.weight($0.rule, rules) * $0.meters > Self.weight($1.rule, rules) * $1.meters }
                 // The worst stretches first, a point per offending segment (`exclude_locations`, ≈ 1 ms each; boxes
                 // cost 11–35 ms each, 20 Oct golden trace), at most `maxExcludedPoints` per request.
                 let room = maxExcludedPoints - current.excludedPoints.count
@@ -169,10 +165,10 @@ struct RoutePlanner: Sendable {
                 }
                 guard let next else { break }
                 candidates.append(next)
-                let nextPenalty = penalty(RuleChecker.violations(of: rules.active, in: next.analysis))
+                let nextPenalty = penalty(RuleChecker.violations(of: rules.active, in: next.analysis), rules)
                 // A round that only led onto another stretch still keeps its points: the next round adds the new
                 // stretch too (rounds are cheap with points, ≈ 70 ms). `choose` picks among all candidates.
-                if nextPenalty < currentPenalty || (nextPenalty == currentPenalty && rules.rideType == .cargo) {
+                if nextPenalty < currentPenalty {
                     currentPenalty = nextPenalty
                 }
                 current = next
@@ -181,11 +177,10 @@ struct RoutePlanner: Sendable {
         // Points leave out one segment each; where the route only slid onto the next cobbled or railed street, one
         // round of boxes (which also take the short links at nearby junctions) finishes the job. Boxes cost 11–35 ms
         // each, so only here and at most `maxFinishingBoxes` (trip 4 Centrale → Brera: 84 → 0 m of cobbles).
-        let afterPoints = choose(candidates, rules: rules, fastest: fastest).option
+        let afterPoints = choose(candidates, rules: rules, fastest: fastest)
         let leftover = RuleChecker.violations(of: rules.active, in: afterPoints.analysis)
-        if penalty(rules.rideType == .cargo ? RuleChecker.hardViolations(leftover, rideType: .cargo)
-                   : RuleChecker.hardViolations(leftover, rideType: rules.rideType)) > minPenaltyWorthARound {
-            let worst = leftover.sorted { Self.weight($0.rule) * $0.meters > Self.weight($1.rule) * $1.meters }
+        if penalty(RuleChecker.hardViolations(leftover, rideType: rules.rideType), rules) > minPenaltyWorthARound {
+            let worst = leftover.sorted { Self.weight($0.rule, rules) * $0.meters > Self.weight($1.rule, rules) * $1.meters }
             let boxes = worst.flatMap(\.exclusions)
                 .filter { Geo.distance($0, origin) > Self.endsFree && Geo.distance($0, destination) > Self.endsFree }
                 .prefix(Self.maxFinishingBoxes).map { Geo.box(around: [$0], padding: Self.finishingBoxPadding) }
@@ -198,7 +193,7 @@ struct RoutePlanner: Sendable {
         // Fewer lights: Valhalla prefers lanes across busy signalised junctions over quiet streets that cross fewer.
         // Box out the lights of the leading candidate that Fastest doesn't also cross (those are on the direct line)
         // away from both ends; `choose` keeps it only if it's quicker once the waits count.
-        let lead = choose(candidates, rules: rules, fastest: fastest).option
+        let lead = choose(candidates, rules: rules, fastest: fastest)
         let shared = fastest?.analysis.signalStops.map(\.location) ?? []
         let avoidable = lead.analysis.signalStops.filter { s in
             s.distanceAlong > Self.lightsEndMargin && s.distanceAlong < lead.analysis.lengthM - Self.lightsEndMargin
@@ -234,7 +229,7 @@ struct RoutePlanner: Sendable {
         // Road: its costing (use_roads 0.5) still takes long stretches of busy road where a quieter paved way costs a
         // few minutes (trip 13 Pavia → Abbiategrasso, 14 Dec): one request with roads avoided more, only when the lead is busy.
         if rules.rideType == .road,
-           choose(candidates, rules: rules, fastest: fastest).option.analysis.busyMeters > Self.roadQuietTrigger {
+           choose(candidates, rules: rules, fastest: fastest).analysis.busyMeters > Self.roadQuietTrigger {
             var options = profile.best.costingOptions
             options["use_roads"] = .number(Self.roadQuietUseRoads)
             let costing = RoutingProfile(costing: profile.best.costing, costingOptions: options)
@@ -243,9 +238,9 @@ struct RoutePlanner: Sendable {
                 candidates.append(quiet)
             }
         }
-        // MTB: a costing that keeps off roads entirely, and one along each nearby signed MTB trail (Filippo, 12 Dec:
-        // "maximise the off-road and panoramic parts"). `score` credits off-road and signed-trail metres.
-        if rules.rideType == .mtb {
+        // Off-road: a costing that keeps off roads entirely, and one along a nearby signed MTB trail (Filippo, 12 Dec:
+        // "maximise the off-road and panoramic parts"). `score` credits off-road metres, within the time cap.
+        if rules.rideType == .offroad {
             candidates += try await mtbCandidates(profile: profile, from: origin, to: destination, heading: heading,
                                                   trails: trails, fastest: fastest, phase: tag)
             if let trails {
@@ -255,15 +250,11 @@ struct RoutePlanner: Sendable {
                 }
             }
         }
-        // Fastest is a candidate too for the soft types: Best is never worse than Fastest on the same score.
-        if let fastest, rules.rideType != .cargo { candidates.append(fastest) }
-        let choice = choose(candidates, rules: rules, fastest: fastest)
-        if let blocking = choice.blocking {
-            return .noRouteMeetsRules(blocking, rules.rideType, closest: choice.option,
-                                      remaining: RuleChecker.violations(of: rules.active, in: choice.option.analysis))
-        }
-        let best = choice.option
-        let remaining = RuleChecker.violations(of: rules.active, in: best.analysis)
+        // Fastest is a candidate too: Best is never worse than Fastest on the same score.
+        if let fastest { candidates.append(fastest) }
+        let best = choose(candidates, rules: rules, fastest: fastest)
+        // Only hard limits are listed as unavoidable; the card's "Includes" line tells what's left of the rest.
+        let remaining = RuleChecker.violations(of: rules.hard, in: best.analysis)
 
         let fastestOption = fastest ?? best
         let same = fastest == nil || sameRoute(best.analysis, fastestOption.analysis)
@@ -297,45 +288,25 @@ struct RoutePlanner: Sendable {
     }
 
 
-    /// What Best's rounds box out. Cargo / kids leaves out mixed traffic within ``RuleChecker/bikeLanesTolerance``:
-    /// its points used up the request's budget and pushed the route onto cobbles and rails (golden trips 6 and 8,
-    /// 25 Nov). `choose` still prefers less of it.
-    static func roundTargets(_ violations: [RuleViolation], rules: RuleSet) -> [RuleViolation] {
-        // Off-road only would leave out every road link: it weighs in `score`, and MTB's off-road costing covers it.
-        let violations = violations.filter { $0.rule != .offRoadOnly }
-        guard rules.rideType == .cargo else { return violations }
-        return violations.filter { $0.rule != .bikeLanesOnly || $0.meters > RuleChecker.bikeLanesTolerance }
-    }
-
-    /// Cargo / kids: the quickest candidate that meets every rule, or the rule that blocks.
-    /// Every other type keeps only the candidates at most its ``RideType/bestTimeCap`` slower than Fastest (Fastest
-    /// alone if none fits). City: among those, the lowest `score` (see there).
-    /// Other ride types: the lowest time + penalty (seconds per metre that breaks a rule); never blocked, and what
-    /// remains is shown on the route (the design's City Best keeps 70 m of cobbles with "No cobbles" on).
-    private func choose(_ candidates: [RouteOption], rules: RuleSet, fastest: RouteOption?) -> (option: RouteOption, blocking: Rule?) {
+    /// The candidates at most the type's ``RideType/bestTimeCap`` slower than Fastest (Fastest alone if none fits),
+    /// then the lowest `score`. Never blocked: what remains is shown on the route (the design's City Best keeps 70 m
+    /// of cobbles with "No cobbles" on).
+    private func choose(_ candidates: [RouteOption], rules: RuleSet, fastest: RouteOption?) -> RouteOption {
         var candidates = candidates
-        if let fastest, let cap = rules.rideType.bestTimeCap {
+        if let fastest {
+            let cap = rules.rideType.bestTimeCap
             let within = candidates.filter { $0.seconds <= Self.bestLimit(fastestSeconds: fastest.seconds, cap: cap) }
             candidates = within.isEmpty ? [fastest] : within
         }
         let scored = candidates.map { c in (c, RuleChecker.violations(of: rules.active, in: c.analysis)) }
-        if rules.rideType == .cargo {
-            if let ok = scored.filter({ RuleChecker.hardViolations($0.1, rideType: .cargo).isEmpty })
-                .min(by: { $0.0.seconds + penalty($0.1) < $1.0.seconds + penalty($1.1) }) {
-                return (ok.0, nil)
-            }
-            let closest = scored.min { penalty($0.1) < penalty($1.1) }!
-            let broken = Set(closest.1.map(\.rule))
-            return (closest.0, rules.active.first(where: broken.contains))
-        }
         #if DEBUG
         for (c, v) in scored {
             Self.trace?("score\t\(Int(Self.score(seconds: c.seconds, analysis: c.analysis, rules: rules)))\ttime \(Int(c.seconds))"
-                        + "\trules \(Int(penalty(v)))\toff-road \(Int(Self.offRoadMeters(c.analysis))) m\ttrail \(Int(c.analysis.trailMeters)) m\tturns \(c.analysis.turns)\tbusy \(Int(c.analysis.busyMeters)) m\t\(Int(c.meters)) m")
+                        + "\trules \(Int(penalty(v, rules)))\toff-road \(Int(Self.offRoadMeters(c.analysis))) m\ttrail \(Int(c.analysis.trailMeters)) m\tturns \(c.analysis.turns)\tbusy \(Int(c.analysis.busyMeters)) m\t\(Int(c.meters)) m")
         }
         #endif
-        return (scored.min { Self.score(seconds: $0.0.seconds, analysis: $0.0.analysis, rules: rules)
-            < Self.score(seconds: $1.0.seconds, analysis: $1.0.analysis, rules: rules) }!.0, nil)
+        return scored.min { Self.score(seconds: $0.0.seconds, analysis: $0.0.analysis, rules: rules)
+            < Self.score(seconds: $1.0.seconds, analysis: $1.0.analysis, rules: rules) }!.0
     }
 
     /// Up to `cleanRounds` rounds leaving out the stretches of `option` that break a rule, with its own costing.
@@ -345,8 +316,8 @@ struct RoutePlanner: Sendable {
         var current = option
         for round in 1 ... Self.cleanRounds {
             let remaining = RuleChecker.violations(of: rules.active, in: current.analysis)  // what `score` counts
-            guard penalty(remaining) > minPenaltyWorthARound else { break }
-            let more = remaining.sorted { Self.weight($0.rule) * $0.meters > Self.weight($1.rule) * $1.meters }
+            guard penalty(remaining, rules) > minPenaltyWorthARound else { break }
+            let more = remaining.sorted { Self.weight($0.rule, rules) * $0.meters > Self.weight($1.rule, rules) * $1.meters }
                 .flatMap(\.exclusions)
             let points = Array((current.excludedPoints + more).prefix(maxExcludedPoints))
             guard points.count > current.excludedPoints.count else { break }
@@ -370,14 +341,18 @@ struct RoutePlanner: Sendable {
     /// City's main-roads candidate: Valhalla `use_roads` (City's own is 0.15; 0.5 still zig-zags through back streets).
     static let mainRoadsUseRoads = 0.75
 
-    // City's Best (Filippo, 26 Nov): at most 20 % (``RideType/bestTimeCap``) slower than Fastest; within that, the fewest big cobbles,
-    // then the fewest turns (60° and more) and traffic lights ("more important than tram rails"), then the fewest
-    // tram rails along the way, then the most bike lane, in this order of weight. Riding time only breaks ties.
+    // City's Best (Filippo, 26 Nov; reweighted 22 Dec): at most 20 % (``RideType/bestTimeCap``) slower than Fastest;
+    // within that, the fewest turns (60° and more) and traffic lights, then busy roads, tram rails along the way and
+    // metres off a bike lane, and big cobbles least: reliable data (signals, road classes, rails) before surface tags.
+    // Each term but turns can be switched off in You. Riding time only breaks ties.
 
     /// The slowest Best may be: Fastest plus the ride type's cap (and a second of rounding).
     static func bestLimit(fastestSeconds: Double, cap: Double) -> Double { fastestSeconds * (1 + cap) + 1 }
-    /// City: a metre of big cobbles (rank 1).
-    static let bigCobbleWeight = 3.0
+    /// City: a metre of big cobbles (3.0 until 22 Dec; now the least, surface tags being the least reliable data).
+    static let bigCobbleWeight = 0.5
+    /// City: a metre on a busy road (22 Dec, an avoided item; 1 km ≈ 5 lights). Before, only City's costing kept
+    /// off busy roads.
+    static let busyWeight = 0.08
     /// City: a turn of 60° or more at a junction (rank 2).
     static let turnWeight = 25.0
     /// City: a junction with traffic lights (rank 3).
@@ -389,24 +364,16 @@ struct RoutePlanner: Sendable {
     /// City: what a second of riding time is worth within the cap (a minute = 12, under a light).
     static let cityTimeWeight = 0.2
 
-    /// MTB: seconds of riding a metre off-road is worth (1 km of trail ≈ a 10-min detour). MTB has no time cap
-    /// (Filippo, 12 Dec): these weights alone trade the route against time.
-    static let offRoadCredit = 0.6
-    /// MTB: seconds a metre on a signed MTB trail is worth, on top of ``offRoadCredit`` ("panoramic", 12 Dec).
-    static let trailCredit = 0.4
-    /// MTB: seconds a metre shared with cars costs ("no cars", 12 Dec; 1 km of road ≈ 5 min). With
-    /// ``offRoadCredit``, moving 1 km from a road onto a trail is worth a 15-min detour.
-    static let carWeight = 0.3
-    /// Gravel (14 Dec, critique §1): seconds a metre on a busy road costs (1 km ≈ 3½ min), within the 35 % cap.
+    /// Off-road (Gravel's, 14 Dec, critique §1): seconds a metre on a busy road costs (1 km ≈ 3½ min), within the 35 % cap.
     /// Trip 7's own-costing candidate rode 0.55 km busy against Fastest's 20.6 km for the same time, and lost on seconds.
-    static let gravelBusyWeight = 0.2
-    /// Gravel: seconds of riding a metre off-road is worth (1 km ≈ 1½ min; MTB's is 0.6).
-    static let gravelOffRoadCredit = 0.1
+    static let offroadBusyWeight = 0.2
+    /// Off-road: seconds of riding a metre off-road is worth (1 km ≈ 1½ min; Gravel's; MTB's was 0.6 without a time cap).
+    static let offroadOffRoadCredit = 0.1
     /// Road (14 Dec, critique §1): seconds a metre on a busy road costs (1 km ≈ 4 min), within the 20 % cap. Trips 8 and
     /// 13's own-costing candidates rode a third of Fastest's busy metres for 3–7 % more time, and lost on seconds.
     static let roadBusyWeight = 0.25
-    /// Road: seconds a metre of cobbles or sett costs, mild or not (100 m ≈ 1 min): "Smoothest asphalt".
-    static let roadCobbleWeight = 0.6
+    /// Road: seconds a metre of cobbles or sett costs, mild or not (100 m ≈ 30 s; 0.6 until 22 Dec).
+    static let roadCobbleWeight = 0.3
     /// Road: seconds a metre unpaved costs (100 m ≈ 1 min).
     static let roadUnpavedWeight = 0.6
     /// Road: seconds a junction with traffic lights costs, on top of the wait already in the time.
@@ -419,65 +386,65 @@ struct RoutePlanner: Sendable {
     /// the 20 % cap. Seconds a metre on a busy road costs (1 km ≈ 3½ min). Trip 8's own-costing candidate rode
     /// 1.9 km busy against Fastest's 9.1 km for 4 min more, and lost on seconds.
     static let ebikeBusyWeight = 0.2
-    /// E-bike: seconds a metre of big cobbles costs (100 m ≈ 1½ min).
-    static let ebikeBigCobbleWeight = 0.9
+    /// E-bike: seconds a metre of big cobbles costs (100 m ≈ 30 s; 0.9 until 22 Dec).
+    static let ebikeBigCobbleWeight = 0.3
     /// E-bike: seconds a junction with traffic lights costs, on top of the wait already in the time.
     static let ebikeLightWeight = 10.0
     /// E-bike: seconds a metre of tram rails along the way costs (100 m ≈ 30 s).
     static let ebikeRailsAlongWeight = 0.3
     /// E-bike: seconds a metre off a bike lane or path costs (1 km ≈ 1 min).
     static let ebikeOffLaneWeight = 0.06
-    /// Uses that count as off-road for MTB, paved or not (paved cycleways and footways don't).
+    /// Uses that count as off-road, paved or not (paved cycleways and footways don't).
     static let offRoadUses: Set<String> = ["path", "mountain_bike", "track", "bridleway"]
     /// Car-free uses that aren't off-road: paved cycleways, footways, pedestrian streets, steps.
     static let carFreeUses: Set<String> = ["cycleway", "footway", "sidewalk", "pedestrian", "steps"]
 
-    /// MTB: metres shared with cars (neither off-road nor on a car-free way).
-    static func carMeters(_ a: RouteAnalysis) -> Double {
-        a.edges.filter { !$0.unpaved && !offRoadUses.contains($0.use) && !carFreeUses.contains($0.use) }
-            .reduce(0) { $0 + $1.lengthKm * 1000 }
-    }
-
-    /// MTB: metres unpaved or on paths and tracks.
+    /// Off-road: metres unpaved or on paths and tracks.
     static func offRoadMeters(_ a: RouteAnalysis) -> Double {
         a.edges.filter { $0.unpaved || offRoadUses.contains($0.use) }.reduce(0) { $0 + $1.lengthKm * 1000 }
     }
 
-    /// What `choose` minimises. City: its criteria (`comfort`), the other active rules' penalties, and a little time.
-    /// MTB: time and penalties, less credit for off-road and signed-trail metres, plus metres shared with cars.
-    /// Gravel: time and penalties, plus busy-road metres, less a little credit for off-road metres.
+    /// What `choose` minimises. Each avoided item's term is its base weight, 0 when switched off in You
+    /// (``RuleSet/multiplier(_:)``); hard limits add their penalties.
+    /// City: its criteria (`comfort`), the hard limits' penalties, and a little time.
+    /// Off-road: time and penalties, plus busy-road metres, less a little credit for off-road metres.
     /// Road: time and penalties, plus busy-road, cobbled and unpaved metres and traffic lights.
-    /// E-bike: time and penalties, plus busy-road, big-cobble, rails-along and off-lane metres and traffic lights.
-    /// Other ride types: time plus the rules' penalties (seconds per metre that breaks a rule).
+    /// E-bike: time and penalties, plus busy-road, cobble, rails-along and off-lane metres and lights.
     static func score(seconds: Double, analysis a: RouteAnalysis, rules: RuleSet) -> Double {
+        let hard = RuleChecker.violations(of: rules.hard, in: a).reduce(0) { $0 + weight($1.rule, rules) * $1.meters }
+        let m = rules.multiplier as (Avoid) -> Double
+        let lights = Double(a.signalStops.count)
         guard rules.rideType == .city else {
-            let base = seconds + RuleChecker.violations(of: rules.active, in: a).reduce(0) { $0 + weight($1.rule) * $1.meters }
+            let base = seconds + hard
             switch rules.rideType {
-            case .gravel: return base + a.busyMeters * gravelBusyWeight - offRoadMeters(a) * gravelOffRoadCredit
+            case .offroad:
+                return base + a.busyMeters * offroadBusyWeight * m(.busy) - offRoadMeters(a) * offroadOffRoadCredit
             case .road:
-                return base + a.busyMeters * roadBusyWeight + a.meters(.cobbles) * roadCobbleWeight
-                    + a.meters(.unpaved) * roadUnpavedWeight + Double(a.signalStops.count) * roadLightWeight
+                return base + a.busyMeters * roadBusyWeight * m(.busy) + a.meters(.cobbles) * roadCobbleWeight * m(.cobbles)
+                    + a.meters(.unpaved) * roadUnpavedWeight + lights * roadLightWeight * m(.lights)
             case .ebike:
-                let rails = RuleChecker.violations(of: [.neverAlongTramRails], in: a).reduce(0) { $0 + $1.meters }
-                return base + a.busyMeters * ebikeBusyWeight + a.bigCobbleMeters * ebikeBigCobbleWeight
-                    + rails * ebikeRailsAlongWeight + offLaneMeters(a) * ebikeOffLaneWeight
-                    + Double(a.signalStops.count) * ebikeLightWeight
-            case .mtb: break
-            default: return base
+                return base + a.busyMeters * ebikeBusyWeight * m(.busy) + a.bigCobbleMeters * ebikeBigCobbleWeight * m(.cobbles)
+                    + railsAlong(a) * ebikeRailsAlongWeight * m(.rails) + offLaneMeters(a) * ebikeOffLaneWeight * m(.offLane)
+                    + lights * ebikeLightWeight * m(.lights)
+            case .city: return base
             }
-            return base - offRoadMeters(a) * offRoadCredit - a.trailMeters * trailCredit + carMeters(a) * carWeight
         }
-        // Cobbles and rails are City's own criteria (counted in `comfort` whether or not their rule is on).
-        let others = RuleChecker.violations(of: rules.active.filter { $0 != .noCobbles && $0 != .neverAlongTramRails }, in: a)
-        return seconds * cityTimeWeight + comfort(a, rules: rules) + others.reduce(0) { $0 + weight($1.rule) * $1.meters }
+        return seconds * cityTimeWeight + comfort(a, rules: rules) + hard
     }
 
-    /// City: big cobbles, turns, lights, rails along and metres off a lane, in score points. 0 for the other types.
+    /// Metres of tram rails along the way.
+    static func railsAlong(_ a: RouteAnalysis) -> Double {
+        RuleChecker.violations(of: [.neverAlongTramRails], in: a).reduce(0) { $0 + $1.meters }
+    }
+
+    /// City: big cobbles, turns, lights, rails along, metres off a lane and on busy roads, in score points, each
+    /// avoided item's term 0 when the rider switched it off in You. 0 for the other types.
     static func comfort(_ a: RouteAnalysis, rules: RuleSet) -> Double {
         guard rules.rideType == .city else { return 0 }
-        let rails = RuleChecker.violations(of: [.neverAlongTramRails], in: a).reduce(0) { $0 + $1.meters }
-        return a.bigCobbleMeters * bigCobbleWeight + Double(a.turns) * turnWeight
-            + Double(a.signalStops.count) * lightWeight + rails * railsAlongWeight + offLaneMeters(a) * offLaneWeight
+        let m = rules.multiplier as (Avoid) -> Double
+        return a.bigCobbleMeters * bigCobbleWeight * m(.cobbles) + Double(a.turns) * turnWeight
+            + Double(a.signalStops.count) * lightWeight * m(.lights) + railsAlong(a) * railsAlongWeight * m(.rails)
+            + offLaneMeters(a) * offLaneWeight * m(.offLane) + a.busyMeters * busyWeight * m(.busy)
     }
 
     static func offLaneMeters(_ a: RouteAnalysis) -> Double { max(0, a.lengthM - a.meters(.protected) - a.meters(.painted)) }
@@ -486,8 +453,9 @@ struct RoutePlanner: Sendable {
     /// candidate is cleaned only when this beats the lead; planning time).
     static func scoreFloor(seconds: Double, analysis a: RouteAnalysis, rules: RuleSet) -> Double {
         guard rules.rideType == .city else { return seconds }
-        return seconds * cityTimeWeight + Double(a.turns) * turnWeight + Double(a.signalStops.count) * lightWeight
-            + offLaneMeters(a) * offLaneWeight
+        let m = rules.multiplier as (Avoid) -> Double
+        return seconds * cityTimeWeight + Double(a.turns) * turnWeight + Double(a.signalStops.count) * lightWeight * m(.lights)
+            + offLaneMeters(a) * offLaneWeight * m(.offLane) + a.busyMeters * busyWeight * m(.busy)
     }
 
     /// Signed MTB routes this many metres or more around the trip's box are looked at (and at least a quarter of the
@@ -509,7 +477,7 @@ struct RoutePlanner: Sendable {
         return found.isEmpty ? nil : found
     }
 
-    /// MTB's extra candidates: the Best costing with roads avoided as far as Valhalla goes, and one along the signed
+    /// Off-road's extra candidates: the Best costing with roads avoided as far as Valhalla goes, and one along the signed
     /// trail that covers most of the trip (vias along it) whose straight-line path is at most ``maxTrailDetour`` times
     /// Fastest's length; the next only if that one can't be used (13 Dec: the nearest small loop near Pavia won over
     /// the Dorsale Sesto Calende–Pavia).
@@ -572,25 +540,25 @@ struct RoutePlanner: Sendable {
     static let endsFree = 150.0
     static let lightBoxPadding = 25.0
 
-    /// Seconds of detour a metre of each broken rule is worth. Cobbles 3 s/m: Filippo takes a longer route to avoid
-    /// them more than for anything else (300 m of cobbles ≈ worth a 15-min detour).
-    static func weight(_ rule: Rule) -> Double {
-        switch rule {
-        case .noCobbles: 3.0
+    /// Seconds of detour a metre of each broken rule is worth; 0 for an item the rider switched off in You.
+    /// Cobbles 0.5 s/m since 22 Dec (3 before): surface
+    /// tags are the least reliable data Velix has (Filippo, after the Decathlon route), so they weigh least.
+    static func weight(_ rule: Rule, _ rules: RuleSet) -> Double {
+        let base: Double = switch rule {
+        case .noCobbles: 0.5
         case .neverAlongTramRails: 3.0
         case .noStepsOrGaps: 3.0
         case .pavedOnly: 1.2
         case .maxGrade6: 2.0
-        case .offRoadOnly: 1.0  // on top of MTB's own off-road credit: a road km ≈ a 17-min detour more
         case .bikeLanesOnly: 0.5
         case .litStreetsOnly: 0.7
         case .noWalking: 3.0
-        case .walkingStretches: 0
         }
+        return base * rules.multiplier(rule)
     }
 
-    private func penalty(_ violations: [RuleViolation]) -> Double {
-        violations.reduce(0) { $0 + Self.weight($1.rule) * $1.meters }
+    private func penalty(_ violations: [RuleViolation], _ rules: RuleSet) -> Double {
+        violations.reduce(0) { $0 + Self.weight($1.rule, rules) * $1.meters }
     }
 
     private func sameRoute(_ a: RouteAnalysis, _ b: RouteAnalysis) -> Bool {

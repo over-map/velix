@@ -131,7 +131,7 @@ final class SpikeModel {
             ("Duomo → Bicocca", .init(lat: 45.4642, lon: 9.1900), .init(lat: 45.5140, lon: 9.2110)),
             ("Darsena → Città Studi", .init(lat: 45.4520, lon: 9.1757), .init(lat: 45.4760, lon: 9.2350)),
         ]
-        for type in [RideType.city, .cargo] {
+        for type in [RideType.city, .offroad] {
             for (name, from, to) in trips {
                 let start = Date()
                 let plan = try? await planner.plan(from: from, to: to, rules: .defaults(for: type))

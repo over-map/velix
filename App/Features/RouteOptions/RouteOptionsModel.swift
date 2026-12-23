@@ -230,7 +230,7 @@ final class RouteOptionsModel {
     /// type rides off-road, unpaved ways for Road.
     nonisolated static func unwanted(_ type: RideType) -> [(category: MixCategory, text: String, spoken: String)] {
         var out: [(MixCategory, String, String)] = [(.mixed, "busy roads", "busy roads")]
-        if ![.gravel, .mtb].contains(type) { out.append((.cobbles, "cobbles", "cobbles")) }
+        if type != .offroad { out.append((.cobbles, "cobbles", "cobbles")) }
         if type == .road { out.append((.unpaved, "unpaved", "unpaved ways")) }
         return out
     }
@@ -351,9 +351,7 @@ final class RouteOptionsModel {
         case .maxGrade6: return "\(d) steeper than 6%\(on)"
         case .bikeLanesOnly: return "\(d) off bike lanes\(on)"
         case .litStreetsOnly: return "\(d) of unlit path\(on)"
-        case .offRoadOnly: return "\(d) on roads\(on)"
         case .noWalking: return "\(d) on foot\(on)"
-        case .walkingStretches: return nil
         case .noStepsOrGaps:
             // RuleChecker counts each narrow gap as 1 m on top of the metres of steps.
             let tol = RuleChecker.endpointTolerance
@@ -388,10 +386,9 @@ final class RouteOptionsModel {
         case .noStepsOrGaps: "Every way to \(destination) has steps or a narrow gap."
         case .pavedOnly: "Every way to \(destination) has unpaved stretches."
         case .maxGrade6: "Every way to \(destination) climbs more than 6%."
-        case .offRoadOnly: "Every way to \(destination) has stretches on roads."
         case .bikeLanesOnly: "Every way to \(destination) leaves the bike lanes."
         case .litStreetsOnly: "Every way to \(destination) uses unlit paths."
-        case .noWalking, .walkingStretches: "Every way to \(destination) has a stretch where you push the bike."
+        case .noWalking: "Every way to \(destination) has a stretch where you push the bike."
         }
         return (why, "**\(rule.title)** is on for \(rideType.name).")
     }

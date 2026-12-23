@@ -115,7 +115,7 @@ struct MapTests {
         let app = AppModel(store: store, history: RideHistory(inMemory: true))
         #expect(app.mapStyle == .standard)
         app.mapStyle = .satellite
-        app.state.rideType = .gravel
+        app.state.rideType = .offroad
         #expect(app.mapStyle == .satellite)
         app.mapStyle = .outdoor
         #expect(app.mapStyle == .outdoor)

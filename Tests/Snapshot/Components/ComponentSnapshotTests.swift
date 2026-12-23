@@ -13,6 +13,7 @@ final class ComponentSnapshotTests: XCTestCase {
     func testSearchBar() { check("SearchBar") }
     func testRideTypeChip() { check("RideTypeChip") }
     func testRideTypePicker() { check("RideTypePicker") }
+    func testAvoidChips() { check("AvoidChips") }
     func testMapStyleSheet() { check("MapStyleSheet") }
     func testMapButton() { check("MapButton") }
     func testRecenterButton() { check("RecenterButton") }

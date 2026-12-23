@@ -64,9 +64,9 @@ struct RouteOptionsTests {
     }
 
     @Test func blockedCopy() {
-        let (why, rule) = RouteOptionsModel.blockedMessage(rule: .noCobbles, rideType: .cargo, destination: "Piazza del Duomo")
+        let (why, rule) = RouteOptionsModel.blockedMessage(rule: .noCobbles, rideType: .city, destination: "Piazza del Duomo")
         #expect(why == "Every street into Piazza del Duomo has cobbles.")
-        #expect(rule == "**No cobbles** is on for Cargo / kids.")
+        #expect(rule == "**No cobbles** is on for City.")
     }
 
     @Test func liveActivityContentBeforeTheFirstFix() {
@@ -77,14 +77,14 @@ struct RouteOptionsTests {
         #expect(RideSession.distance(1240) == "1.2 km")
     }
 
-    // MARK: Critique §2.3: a blocked Cargo plan offers its closest route
+    // MARK: Critique §2.3: a blocked plan offers its closest route
 
     @Test func blockedPlanStartsTheClosestRoute() {
         let m = RouteOptionsModel(destination: AppSamples.duomo, state: AppSamples.blockedDuomo())
         #expect(m.chosen?.meters == 2200)
         #expect(m.isClosest)
         #expect(m.mapRoute?.best.count == 4)
-        let none = RouteOptionsModel(destination: AppSamples.duomo, state: .blocked(rule: .noCobbles, rideType: .cargo, closest: nil))
+        let none = RouteOptionsModel(destination: AppSamples.duomo, state: .blocked(rule: .noCobbles, rideType: .city, closest: nil))
         #expect(none.chosen == nil)
         #expect(!none.isClosest)
     }
@@ -113,7 +113,6 @@ struct RouteOptionsTests {
         #expect(line(.pavedOnly, 120) == "120 m of unpaved")
         #expect(line(.maxGrade6, 625) == "630 m steeper than 6%")
         #expect(line(.litStreetsOnly, 200) == "200 m of unlit path")
-        #expect(line(.offRoadOnly, 300) == "300 m on roads")
         #expect(line(.noStepsOrGaps, 12) == "10 m of steps")  // no narrow gaps on this route: metres of steps
         var a = closest.analysis
         a.hazards += [RouteHazard(type: .gap, distanceAlong: 900, lengthM: 0, street: "Via Dante", detail: "cycle_barrier", osm: "n1"),
@@ -177,9 +176,7 @@ struct IncludesLineTests {
     @Test func eachTypeItsOwnUnwantedRoad() {
         let a = route(busy: 400, cobbles: 300, unpaved: 900)
         #expect(RouteOptionsModel.includes(a, type: .road)?.text == "Includes 400 m busy roads · 300 m cobbles · 900 m unpaved")
-        #expect(RouteOptionsModel.includes(a, type: .gravel)?.text == "Includes 400 m busy roads")
-        #expect(RouteOptionsModel.includes(a, type: .mtb)?.text == "Includes 400 m busy roads")
-        #expect(RouteOptionsModel.includes(a, type: .cargo)?.text == "Includes 400 m busy roads · 300 m cobbles")
+        #expect(RouteOptionsModel.includes(a, type: .offroad)?.text == "Includes 400 m busy roads")
         #expect(RouteOptionsModel.includes(a, type: .ebike)?.text == "Includes 400 m busy roads · 300 m cobbles")
     }
 

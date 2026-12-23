@@ -23,14 +23,14 @@ struct RideHistoryTests {
     @Test func aLogBecomesARecord() throws {
         let r = try #require(RideHistory.record(lines: log(fixes: 51), logFile: "x.jsonl"))
         #expect(r.destination == "Politecnico")
-        #expect(r.type == .gravel)
+        #expect(r.type == .offroad)  // stored as "gravel" before 23 Dec
         #expect(r.arrived)
         #expect(r.transit == nil)
         #expect(abs(r.meters - 1000) < 20)
         #expect(r.movingSeconds == 200)
         #expect(r.climb >= 48)
         #expect(r.track.count > 40)
-        #expect(r.option == RideType.gravel.bestName)
+        #expect(r.option == RideType.offroad.bestName)
     }
 
     @Test func trainFixesAreNotRidden() throws {

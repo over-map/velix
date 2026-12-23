@@ -16,7 +16,7 @@ protocol TrailSource: Sendable {
 
 extension RouteStore: TrailSource {
     func mtbTrails(in box: (Double, Double, Double, Double), near center: LatLon, limit: Int) -> [TrailLine] {
-        routes(in: box, near: center, filter: .fits(.mtb), limit: limit).map { TrailLine(pieces: $0.pieces, line: $0.line) }
+        routes(in: box, near: center, filter: .mtb, limit: limit).map { TrailLine(pieces: $0.pieces, line: $0.line) }
     }
 }
 

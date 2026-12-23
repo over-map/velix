@@ -66,16 +66,16 @@ func edge(use: String = "road", lane: String = "none", road: String = "residenti
 
 struct RuleSetTests {
     @Test func cityDefaultsFollowTheDesign() {
-        #expect(RuleSet.defaults(for: .city).active == [.noCobbles, .neverAlongTramRails, .noStepsOrGaps, .noWalking])
-        #expect(RuleSet.defaults(for: .cargo).active.count == 6)
-        #expect(RuleSet.defaults(for: .gravel).active == [.noWalking])
-        #expect(RuleSet.defaults(for: .mtb).active == [.noWalking])
+        #expect(RuleSet.defaults(for: .city).active == [.noStepsOrGaps, .noWalking, .neverAlongTramRails, .noCobbles])
+        #expect(RuleSet.defaults(for: .ebike).active == [.noStepsOrGaps, .noWalking, .neverAlongTramRails, .noCobbles])
+        #expect(RuleSet.defaults(for: .offroad).active == [.noStepsOrGaps, .noWalking])
     }
 
     @Test func litStreetsOnlyComesLast() {
         var rules = RuleSet.defaults(for: .road)
         rules.litStreetsOnly = true
-        #expect(rules.active == [.pavedOnly, .noCobbles, .noWalking, .litStreetsOnly])
+        #expect(rules.hard == [.pavedOnly, .noStepsOrGaps, .noWalking, .litStreetsOnly])
+        #expect(rules.active == rules.hard + [.noCobbles])
     }
 
     @Test(arguments: RideType.allCases)
@@ -203,7 +203,7 @@ struct RuleCheckerTests {
         let v = try #require(RuleChecker.violation(of: .noWalking, in: a))
         #expect(v.meters == 100)
         #expect(!v.exclusions.isEmpty)
-        #expect(RuleChecker.hardViolations([v], rideType: .cargo).isEmpty)  // a preference, never blocking
+        #expect(RuleChecker.hardViolations([v], rideType: .city).isEmpty)  // a preference, never blocking
         #expect(RuleChecker.violation(of: .noWalking, in: analysis([(1, edge()), (2, edge())])) == nil)
     }
 
@@ -233,8 +233,8 @@ struct RuleCheckerTests {
         #expect(RuleChecker.violation(of: .noCobbles, in: a) == nil)
     }
 
-    /// Bike lanes only tolerates up to 1 km of mixed traffic for every type, Cargo / kids too (Filippo, 25 Nov): Milan
-    /// trips need some lane-less main road, and a strict rule left Cargo with no route on half the golden trips.
+    /// Bike lanes only tolerates up to 1 km of mixed traffic (Filippo, 25 Nov): Milan trips need some lane-less main
+    /// road, and a strict rule left Cargo / kids with no route on half the golden trips.
     @Test(arguments: RideType.allCases)
     func bikeLanesOnlyIsSoftUpToOneKilometre(_ type: RideType) {
         let short = RuleViolation(rule: .bikeLanesOnly, meters: 1000, exclusions: [])
@@ -243,19 +243,10 @@ struct RuleCheckerTests {
         #expect(RuleChecker.hardViolations([long], rideType: type) == [long])
     }
 
-    /// Cargo's re-plan rounds skip mixed traffic within the tolerance, so its points don't crowd out cobbles and rails.
-    @Test func cargoRoundsSkipToleratedMixedTraffic() {
-        let lanes = RuleViolation(rule: .bikeLanesOnly, meters: 700, exclusions: [])
-        let longLanes = RuleViolation(rule: .bikeLanesOnly, meters: 1200, exclusions: [])
-        let cobbles = RuleViolation(rule: .noCobbles, meters: 40, exclusions: [])
-        #expect(RoutePlanner.roundTargets([lanes, cobbles, longLanes], rules: RuleSet(rideType: .cargo, enabled: [])) == [cobbles, longLanes])
-        #expect(RoutePlanner.roundTargets([lanes, cobbles], rules: RuleSet(rideType: .city, enabled: [])) == [lanes, cobbles])
-    }
-
-    @Test func softToleranceAppliesToCityNotToCargo() {
+    @Test func cobblesWithinTheSoftToleranceDontCount() {
         let v = RuleViolation(rule: .noCobbles, meters: 70, exclusions: [])
         #expect(RuleChecker.hardViolations([v], rideType: .city).isEmpty)
-        #expect(RuleChecker.hardViolations([v], rideType: .cargo) == [v])
+        #expect(RuleChecker.hardViolations([RuleViolation(rule: .noCobbles, meters: 101, exclusions: [])], rideType: .city).count == 1)
     }
 
     @Test func bikeLanesOnlyAllowsShortMixedLinks() {
@@ -308,13 +299,13 @@ struct DifferenceCopyTests {
 
     @Test func allLanesSaysSo() {
         let line = DifferenceCopy.line(best: analysis(lanes: 4800), bestSeconds: 30 * 60, fastest: analysis(cobbles: 300),
-                                       fastestSeconds: 21 * 60, rules: .defaults(for: .cargo))
+                                       fastestSeconds: 21 * 60, rules: .defaults(for: .city))
         #expect(line == "+9 min · bike lanes all the way, no steps, no cobbles")
     }
 
     @Test func gravelTalksAboutWhatItGains() {
         let line = DifferenceCopy.line(best: analysis(unpaved: 2100, paths: 900), bestSeconds: 40 * 60,
-                                       fastest: analysis(), fastestSeconds: 34 * 60, rules: .defaults(for: .gravel))
+                                       fastest: analysis(), fastestSeconds: 34 * 60, rules: .defaults(for: .offroad))
         #expect(line == "+6 min · 2.1 km more off-road and 900 m of park path")
     }
 
@@ -341,8 +332,8 @@ struct DifferenceCopyTests {
         #expect(DifferenceCopy.differs(best: plain, fastest: analysis(busy: ["SS494": 6900]), rideType: .road, avoidedRoads: 0))
         #expect(DifferenceCopy.differs(best: analysis(cobbles: 0), fastest: analysis(cobbles: 820), rideType: .ebike, avoidedRoads: 0))
         // Gravel and MTB: what Best gains counts; Fastest's unpaved doesn't.
-        #expect(DifferenceCopy.differs(best: analysis(unpaved: 1200), fastest: plain, rideType: .gravel, avoidedRoads: 0))
-        #expect(!DifferenceCopy.differs(best: plain, fastest: analysis(unpaved: 1200), rideType: .gravel, avoidedRoads: 0))
+        #expect(DifferenceCopy.differs(best: analysis(unpaved: 1200), fastest: plain, rideType: .offroad, avoidedRoads: 0))
+        #expect(!DifferenceCopy.differs(best: plain, fastest: analysis(unpaved: 1200), rideType: .offroad, avoidedRoads: 0))
     }
 
     @Test func litLine() {
@@ -363,13 +354,12 @@ struct ProfileAdjustmentTests {
 
     @Test func rulesSetHowHardBadSurfacesAreAvoided() throws {
         let city = try RideProfile.load(.city)
-        #expect(avoid(city.adjusted(for: .defaults(for: .city))) == 0.8)
-        var noCobbleRule = RuleSet.defaults(for: .city)
-        noCobbleRule.enabled.remove(.noCobbles)
-        #expect(avoid(city.adjusted(for: noCobbleRule)) == 0.3)
+        #expect(avoid(city.adjusted(for: .defaults(for: .city))) == 0.7)
+        var cobblesUnticked = RuleSet.defaults(for: .city)
+        cobblesUnticked.avoid.remove(.cobbles)
+        #expect(avoid(city.adjusted(for: cobblesUnticked)) == 0.3)
         #expect(avoid(try RideProfile.load(.road).adjusted(for: .defaults(for: .road))) == 1.0)
-        #expect(avoid(try RideProfile.load(.gravel).adjusted(for: .defaults(for: .gravel))) == 0.0)
-        #expect(avoid(try RideProfile.load(.cargo).adjusted(for: .defaults(for: .cargo))) == 1.0)
+        #expect(avoid(try RideProfile.load(.offroad).adjusted(for: .defaults(for: .offroad))) == 0.0)
     }
 }
 

@@ -227,12 +227,12 @@ extension RouteSummary {
         .init(key: 1, name: "Alzaia Naviglio Pavese", km: "33 km", eurovelo: 5, network: "Regional", note: "Flat towpath along the canal to Pavia",
               mix: [.protected: 0.62, .quiet: 0.08, .unpaved: 0.30],
               description: "Flat towpath from the Darsena to Pavia, on EuroVelo 5. Mostly car-free; the last third is packed gravel.",
-              climb: "+40", time: "2 h 05", rideType: .gravel, meta: "Here · One way · +40 m"),
+              climb: "+40", time: "2 h 05", rideType: .offroad, meta: "Here · One way · +40 m"),
         .init(key: 2, name: "Naviglio Martesana", km: "38 km", network: "Regional", note: "Canal path east to Cassano d’Adda",
-              mix: [.protected: 0.85, .quiet: 0.10, .unpaved: 0.05], climb: "+60", time: "2 h 15", rideType: .gravel, meta: "4.2 km away · One way · +60 m"),
+              mix: [.protected: 0.85, .quiet: 0.10, .unpaved: 0.05], climb: "+60", time: "2 h 15", rideType: .offroad, meta: "4.2 km away · One way · +60 m"),
         .init(key: 3, name: "Groane MTB trails", km: "14 km", network: "MTB", note: "Heath and woods, short steep pitches",
-              mix: [.unpaved: 0.70, .quiet: 0.10, .protected: 0.20], climb: "+120", time: "1 h 05", rideType: .gravel, meta: "18 km away · Loop · +120 m"),
+              mix: [.unpaved: 0.70, .quiet: 0.10, .protected: 0.20], climb: "+120", time: "1 h 05", rideType: .offroad, meta: "18 km away · Loop · +120 m"),
         .init(key: 3, name: "Parco Nord loop", km: "9 km", network: "Local", note: "Paved park loop, no cars",
-              mix: [.protected: 1], climb: "+15", time: "35 min", rideType: .gravel, meta: "7.5 km away · Loop · Flat"),
+              mix: [.protected: 1], climb: "+15", time: "35 min", rideType: .offroad, meta: "7.5 km away · Loop · Flat"),
     ]
 }

@@ -25,14 +25,14 @@ enum ComponentCatalog {
         e("SearchBar", "typing") { SearchField(text: .constant("Via Pascoli")) },
         e("SearchBar", "focusedEmpty") { SearchField(text: .constant("")) },
         e("RideTypeChip", "city", width: nil) { RideTypeChip(rideType: .city) },
-        e("RideTypeChip", "cargo", width: nil) { RideTypeChip(rideType: .cargo) },
+        e("RideTypeChip", "offroad", width: nil) { RideTypeChip(rideType: .offroad) },
         e("RideTypePicker", "sheet") { RideTypePicker(selected: .constant(.city)) },
         e("RideTypePicker", "onboarding") { RideTypePicker(variant: .onboarding, selected: .constant(.road)) },
         e("MapStyleSheet", "city") {
             MapStyleSheet(rideType: .city, style: .constant(.standard), bikeLanes: .constant(true), transitLines: .constant(false))
         },
         e("MapStyleSheet", "gravel") {
-            MapStyleSheet(rideType: .gravel, style: .constant(.outdoor), bikeLanes: .constant(false), transitLines: .constant(true))
+            MapStyleSheet(rideType: .offroad, style: .constant(.outdoor), bikeLanes: .constant(false), transitLines: .constant(true))
         },
         e("MapButton", "default", width: nil) { MapButton() },
         e("MapButton", "active", width: nil) { MapButton(active: true) },
@@ -235,6 +235,8 @@ enum ComponentCatalog {
         e("FilterChips", "fitsCity", width: 425) {
             FilterChips(options: ["Fits City", "All", "Paved", "Gravel", "MTB"], leadingGlyph: .rideTypeCity, selected: .constant(0))
         },
+        e("AvoidChips", "defaults") { AvoidChips(avoided: .constant(Avoid.defaults)) },
+        e("AvoidChips", "fewer") { AvoidChips(avoided: .constant([.busy, .rails, .climbs])) },
         e("RuleToggleRow", "cityRules") {
             VStack(spacing: 0) {
                 RuleToggleRow(title: "No cobbles", isOn: .constant(true), divider: false)

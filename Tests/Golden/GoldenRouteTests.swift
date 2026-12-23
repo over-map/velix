@@ -116,29 +116,17 @@ struct GoldenRouteTests {
         switch plan {
         case .noRoute:
             Issue.record("no route at all for \(trip) \(type)")
-        case let .noRouteMeetsRules(rule, _, closest, remaining):
-            #expect(rules.active.contains(rule), "blocking rule must be one of the active rules")
-            // Critique §2.3: Start rides the closest route, and the card says what it breaks.
-            let c = try #require(closest, "\(trip) \(type): blocked without a closest route")
-            let line = await MainActor.run { RouteOptionsModel.exceptionLine(blocking: rule, remaining: remaining, analysis: c.analysis) }
-            #expect(!line.isEmpty, "\(trip) \(type): closest route with nothing named")
-            print("[closest] \(trip.id) \(rule.title): \(line)")
-            #expect(type == .cargo, "only Cargo / kids is ever blocked")
-            #expect(GoldenExpectations.mayBlock(trip: trip.id, type: type, rule: rule),
-                    "\(trip) \(type): blocked by \(rule.title), not expected")
+        case let .noRouteMeetsRules(rule, _, _, _):
+            // Nothing blocks since 23 Dec (Cargo / kids, the only strict type, became City with Steep climbs and Steps).
+            Issue.record("\(trip) \(type): blocked by \(rule.title)")
         case let .options(o):
-            let bestV = RuleChecker.violations(of: rules.active, in: o.best.analysis)
-            if type == .cargo {
-                #expect(RuleChecker.hardViolations(bestV, rideType: .cargo).isEmpty, "Cargo Best breaks \(bestV.map(\.rule.title))")
-            } else {
-                // Rules are soft for the other types: Best is never worse than Fastest on the planner's score (time + rule
-                // penalty, + lane-less main roads and turns for City).
-                func cost(_ seconds: Double, _ a: RouteAnalysis) -> Double {
-                    RoutePlanner.score(seconds: seconds, analysis: a, rules: rules)
-                }
-                #expect(cost(o.best.seconds, o.best.analysis) <= cost(o.fastestSeconds, o.fastestAnalysis) + 1,
-                        "\(trip) \(type): Best scores worse than Fastest")
+            // Rules are soft: Best is never worse than Fastest on the planner's score (time + rule penalty, + lane-less
+            // main roads and turns for City).
+            func cost(_ seconds: Double, _ a: RouteAnalysis) -> Double {
+                RoutePlanner.score(seconds: seconds, analysis: a, rules: rules)
             }
+            #expect(cost(o.best.seconds, o.best.analysis) <= cost(o.fastestSeconds, o.fastestAnalysis) + 1,
+                    "\(trip) \(type): Best scores worse than Fastest")
             #expect(o.fastestAnalysis.lengthM > 0)
             if let fastest = o.fastest {
                 #expect(fastest.seconds <= o.best.seconds + 1, "Fastest must not be slower than Best")
@@ -148,10 +136,10 @@ struct GoldenRouteTests {
                 #expect(o.avoided.isEmpty, "\(trip) \(type): one card, yet avoided \(o.avoided.map(\.name))")
             }
             #expect(o.bestName == type.bestName)
-            if type == .mtb {
+            if type == .offroad {
                 // Out to a trail and back the same way (13 Dec critique: trip 7 rode 1.9 km twice).
                 let twice = MTBTrails.backtrack(o.best.analysis.shape).meters
-                #expect(twice <= MTBTrails.maxBacktrack, "\(trip) mtb: Best rides \(Int(twice)) m twice")
+                #expect(twice <= MTBTrails.maxBacktrack, "\(trip) off-road: Best rides \(Int(twice)) m twice")
             }
             let ms = try await GoldenPack.bestTime(o.milliseconds, of: trip, rules: rules)
             #expect(ms < 5000, "planning took \(Int(o.milliseconds)) ms, best of 3 \(Int(ms)) ms")
@@ -162,26 +150,6 @@ struct GoldenRouteTests {
 
 /// Trip-specific properties (docs/TEST_TRIPS.md). Robust to monthly OSM changes: no exact metres.
 enum GoldenExpectations {
-    static func mayBlock(trip: Int, type: RideType, rule: Rule) -> Bool {
-        switch (trip, type, rule) {
-        case (3, .cargo, .neverAlongTramRails): true // Darsena and the tram corridors to Città Studi
-        case (7, .cargo, .neverAlongTramRails): true // Darsena start: tram rails along Ripa di Porta Ticinese
-        case (8, .cargo, .noStepsOrGaps): true      // cycle barrier on the way into Monza (OSM n2704536133)
-        case (8, .cargo, .noCobbles): true          // ... named first when 28 m of Monza's cobbles remain too
-        case (8, .cargo, .bikeLanesOnly): true      // ... or when the closest route starts lane-less on Piazza Duca d'Aosta (21 Dec data)
-        case (4, .cargo, .noCobbles): true          // cobbled destination in Brera
-        case (5, .cargo, _): true                    // through the cobbled, pedestrian centre
-        case (10, .cargo, .maxGrade6): true          // Città Alta is steep
-        case (10, .cargo, .noCobbles): true          // ... and cobbled (26 m left, with the 6% grade)
-        case (10, .cargo, .bikeLanesOnly): true
-        case (12, .cargo, .bikeLanesOnly), (12, .cargo, .noStepsOrGaps): true  // Grugnotorto park: cycle barriers, lane-less links
-        case (13, .cargo, .noCobbles), (13, .cargo, .bikeLanesOnly): true  // country roads without lanes, cobbles in Pavia
-        case (11, .cargo, .bikeLanesOnly): true     // one-ways followed (16 Dec): the lane-less way north out of Milan
-        case (14, .cargo, .noCobbles): true          // flattened cobbles on Via Antonio Banfi near the start (20 Dec)
-        default: false
-        }
-    }
-
     /// Metres of unpaved Road Best may keep. Trip 6: ≈ 300 m of compacted paths at Castello Sforzesco; the only
     /// all-asphalt alternative is 10.7 km instead of 6.8 (DECISIONS 19 Oct).
     static func roadUnpavedAllowance(trip: Int) -> Double { trip == 6 ? 350 : 200 }
@@ -209,32 +177,17 @@ enum GoldenExpectations {
             if [8, 12].contains(trip) {
                 #expect(best.busyMeters < fastest.busyMeters / 2, "E-bike Best on busy roads: \(Int(best.busyMeters)) m")
             }
-        case .cargo:
-            #expect(best.maxGrade <= 6 || best.edges.filter { $0.meters >= 30 }.allSatisfy { max($0.maxUpwardGrade, $0.maxDownwardGrade) <= 6 })
-        case .gravel:
-            // 14 Dec (critique §1): Gravel's Best keeps off busy roads within its +35 % (rules first, as for E-bike).
+        case .offroad:
+            // 14 Dec (critique §1): Off-road's Best keeps off busy roads within its +35 % (rules first, as for E-bike).
             if !fastestBreaksRules {
-                #expect(best.busyMeters <= fastest.busyMeters + 1, "Gravel Best busier than Fastest: \(Int(best.busyMeters)) m")
+                #expect(best.busyMeters <= fastest.busyMeters + 1, "Off-road Best busier than Fastest: \(Int(best.busyMeters)) m")
             }
             if trip == 7 || trip == 8 {
-                #expect(best.busyMeters < 2500, "Gravel Best on busy roads: \(Int(best.busyMeters)) m")
+                #expect(best.busyMeters < 2500, "Off-road Best on busy roads: \(Int(best.busyMeters)) m")
             }
             if trip == 7 || trip == 9 {
                 #expect(best.meters(.unpaved) + best.pathMeters >= fastest.meters(.unpaved) + fastest.pathMeters - 1,
                         "\(type) should go at least as off-road as Fastest")
-            }
-        case .mtb:
-            // Filippo, 12 Dec: MTB maximises off-road and signed MTB trails within its +50 %.
-            if trip == 7 || trip == 9 || trip == 12 || trip == 13 {
-                #expect(RoutePlanner.offRoadMeters(best) >= RoutePlanner.offRoadMeters(fastest) - 1,
-                        "MTB Best off-road \(Int(RoutePlanner.offRoadMeters(best))) m < Fastest's")
-            }
-            if trip == 12 {
-                #expect(best.trailMeters >= 1000, "MTB Best on GR6: \(Int(best.trailMeters)) m")
-            }
-            if trip == 13 {
-                // Filippo, 13 Dec: MTB should follow the Dorsale along the Ticino (a cycle route, 60 % unpaved).
-                #expect(best.trailMeters >= 15000, "MTB Best on signed trails: \(Int(best.trailMeters)) m")
             }
         default: break
         }
@@ -261,7 +214,8 @@ enum GoldenExpectations {
             let setts = ["Via della Chiusa", "Via Olmetto", "Via dei Piatti", "Via San Maurilio", "Via Bocchetto"]
             #expect(best.meters(.cobbles) >= on(setts) * 0.8, "City Best on Milan's setts: \(Int(on(setts))) m, cobbles \(Int(best.meters(.cobbles))) m")
         }
-        if let cap = type.bestTimeCap, let f = o.fastest {
+        if let f = o.fastest {
+            let cap = type.bestTimeCap
             #expect(o.best.seconds <= RoutePlanner.bestLimit(fastestSeconds: f.seconds, cap: cap),
                     "\(trip) \(type.name) Best \(Int(o.best.seconds)) s, over Fastest \(Int(f.seconds)) s + \(Int(cap * 100)) %")
         }

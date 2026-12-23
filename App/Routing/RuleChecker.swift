@@ -28,25 +28,21 @@ enum RuleChecker {
     }
 
     /// What may remain when nothing better exists. The design's City Best keeps 70 m of cobbles at Piazza Ascoli with
-    /// "No cobbles" on, while Cargo / kids is blocked by cobbles: so rules are soft for every type but Cargo / kids.
+    /// "No cobbles" on: rules are soft, and what remains is shown on the route.
     static func softTolerance(_ rule: Rule, rideType: RideType) -> Double {
         // Passages are a preference for every type (a penalty in `choose`), never a reason to block or re-plan: the
-        // tiles open them for all costings, and the rounds can't box out every footpath of a long Cargo trip.
+        // tiles open them for all costings, and the rounds can't box out every footpath of a long trip.
         if rule == .noWalking { return .infinity }
-        // Off-road only: some road links are always needed, so it's a strong preference (`score`), never a reason to
-        // re-plan or to leave out road segments one by one (``RoutePlanner/roundTargets(_:rules:)``).
-        if rule == .offRoadOnly { return .infinity }
-        // Mixed traffic: up to 1 km for every type, Cargo / kids too (Filippo, 25 Nov). Milan trips need some lane-less
-        // main road; a strict rule left Cargo with no route on half the golden trips once `category` stopped calling
+        // Mixed traffic: up to 1 km (Filippo, 25 Nov). Milan trips need some lane-less
+        // main road; a strict rule left Cargo / kids with no route on half the golden trips once `category` stopped calling
         // main roads quiet. What remains is listed as unavoidable, and the penalty in `score` still prefers less.
         if rule == .bikeLanesOnly { return bikeLanesTolerance }
-        guard rideType != .cargo else { return 0 }
         switch rule {
         case .noCobbles: return 100
         case .neverAlongTramRails: return 30
         case .pavedOnly: return 200
         case .litStreetsOnly: return 100
-        case .noStepsOrGaps, .maxGrade6, .bikeLanesOnly, .noWalking, .walkingStretches, .offRoadOnly: return 0
+        case .noStepsOrGaps, .maxGrade6, .bikeLanesOnly, .noWalking: return 0
         }
     }
 
@@ -134,12 +130,6 @@ enum RuleChecker {
             let long = runs.filter { $0.reduce(0) { $0 + $1.meters } > maxMixedRun }.flatMap { $0 }.filter(inside)
             return long.isEmpty ? nil : RuleViolation(rule: rule, meters: long.reduce(0) { $0 + $1.meters },
                                                       exclusions: midpoints(long))
-        case .walkingStretches:
-            return nil  // a permission, never broken
-        case .offRoadOnly:
-            let bad = a.edges.filter { !$0.unpaved && !RoutePlanner.offRoadUses.contains($0.use) && inside($0) }
-            let m = bad.reduce(0) { $0 + $1.meters }
-            return m > unpavedTolerance ? RuleViolation(rule: rule, meters: m, exclusions: midpoints(bad)) : nil
         case .noWalking:
             let bad = a.walkEdges.filter(inside)
             let m = bad.reduce(0) { $0 + $1.meters }

@@ -82,11 +82,11 @@ struct RouteChoiceTests {
         let rules = RuleSet.defaults(for: .city)
         let extra = RoutePlanner.score(seconds: 0, analysis: a, rules: rules)
         #expect(extra > 0)
-        #expect(extra < 120)  // a lane-less kilometre is worth less than a 2-min detour
+        #expect(extra < 150)  // a busy, lane-less kilometre (22 Dec: busy roads count) is worth under a 2½-min detour
     }
 
-    /// Filippo, 26 Nov: City Best is at most 20 % slower than Fastest; within that, the fewest big cobbles, turns,
-    /// lights, rails along, and the most bike lane, in that order.
+    /// Filippo, 26 Nov: City Best is at most 20 % slower than Fastest; within that, the fewest turns, lights, rails
+    /// along, and the most bike lane, in that order. Big cobbles weigh least since 22 Dec (surface tags are unreliable).
     @Test func cityWeighsItsCriteriaInFilipposOrder() {
         func comfort(_ edit: (inout RouteAnalysis) -> Void) -> Double {
             var a = RouteAnalysis(shape: [], edges: [])
@@ -94,7 +94,7 @@ struct RouteChoiceTests {
             return RoutePlanner.comfort(a, rules: .defaults(for: .city))
         }
         let stop = SignalStop(distanceAlong: 0, location: LatLon(lat: 45.47, lon: 9.2))
-        #expect(comfort { $0.bigCobbleMeters = 10 } > comfort { $0.turns = 1 })  // 1 big cobbles over 2 turns
+        #expect(comfort { $0.bigCobbleMeters = 40 } < comfort { $0.turns = 1 })  // 40 m of big cobbles under a turn
         #expect(comfort { $0.turns = 1 } > comfort { $0.signalStops = [stop] })  // 2 turns over 3 lights
         #expect(comfort { $0.signalStops = [stop] } > RoutePlanner.railsAlongWeight * 100)  // 3 lights over 4 rails
         #expect(RoutePlanner.railsAlongWeight * 100 > comfort { $0.lengthM = 100 })  // 4 rails over 5 off a lane
@@ -103,15 +103,14 @@ struct RouteChoiceTests {
         #expect(RoutePlanner.cityTimeWeight * 60 < RoutePlanner.lightWeight)
     }
 
-    @Test func everyBestButCargoAndMTBIsCappedAgainstFastest() {
-        // Filippo, 8 Dec: no long Best detours for any ride type; Gravel gets more room. 12 Dec: none for MTB, whose
-        // route matters more than the time.
-        let limits = RideType.allCases.map { t in t.bestTimeCap.map { RoutePlanner.bestLimit(fastestSeconds: 600, cap: $0) } }
-        #expect(limits == [721, 721, 721, 811, nil, nil])
+    @Test func everyBestIsCappedAgainstFastest() {
+        // Filippo, 8 Dec: no long Best detours for any ride type; Off-road (Gravel's) gets more room.
+        let limits = RideType.allCases.map { RoutePlanner.bestLimit(fastestSeconds: 600, cap: $0.bestTimeCap) }
+        #expect(limits == [721, 721, 721, 811])
     }
 
     @Test func cityBestIsAtMostAFifthSlowerThanFastest() {
-        #expect(RoutePlanner.bestLimit(fastestSeconds: 600, cap: RideType.city.bestTimeCap!) == 721)
+        #expect(RoutePlanner.bestLimit(fastestSeconds: 600, cap: RideType.city.bestTimeCap) == 721)
         // Within the cap, 6 fewer turns win over 100 s.
         var quick = RouteAnalysis(shape: [], edges: []), calm = quick
         quick.turns = 8
@@ -135,9 +134,9 @@ struct RouteChoiceTests {
     @Test func otherRideTypesScoreTimeAndRulesOnly() {
         let zig = legsRoute((0 ..< 10).map { (($0 % 2 == 0) ? 0 : 90, 200) })
         let a = RouteAnalyzer.analyze(shape: zig.shape, edges: zig.edges, hazards: FakeHazards())
-        // City and MTB (off-road, trails and cars, 12 Dec) weigh more than time and rules. E-bike (14 Dec) weighs
-        // metres off a lane too, but never turns: the ten here cost nothing.
-        for type in RideType.allCases where type != .city && type != .mtb {
+        // City weighs more than time and rules. E-bike (14 Dec) weighs metres off a lane too, but never turns: the
+        // ten here cost nothing.
+        for type in RideType.allCases where type != .city {
             let lanes = type == .ebike ? RoutePlanner.offLaneMeters(a) * RoutePlanner.ebikeOffLaneWeight : 0
             #expect(abs(RoutePlanner.score(seconds: 600, analysis: a, rules: .defaults(for: type)) - 600 - lanes) < 0.001)
         }

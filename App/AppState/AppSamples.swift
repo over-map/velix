@@ -31,7 +31,7 @@ enum AppSamples {
                            seconds: minutes * 60, meters: km * 1000, analysis: a, exclusions: [])
     }
 
-    // MARK: S3f blocked, with the closest route (critique §2.3): Porta Venezia → Piazza del Duomo, Cargo / kids
+    // MARK: S3f blocked, with the closest route (critique §2.3): Porta Venezia → Piazza del Duomo, City
 
     static let duomo = Place(id: "d", name: "Piazza del Duomo", subtitle: "", kind: .poi, lat: 45.4641, lon: 9.1919)
 
@@ -50,7 +50,7 @@ enum AppSamples {
         let remaining = [RuleViolation(rule: .noCobbles, meters: 60, exclusions: [LatLon(lat: 45.4650, lon: 9.1910)]),
                          RuleViolation(rule: .bikeLanesOnly, meters: 420, exclusions: []),
                          RuleViolation(rule: .noWalking, meters: 90, exclusions: [])]
-        return .blocked(rule: .noCobbles, rideType: .cargo, closest: closest, remaining: remaining)
+        return .blocked(rule: .noCobbles, rideType: .city, closest: closest, remaining: remaining)
     }
 
     static let bestHazards = [
@@ -63,16 +63,14 @@ enum AppSamples {
     ]
 
     static func options(single: Bool = false, rideType: RideType = .city, lit: Bool = false) -> RouteOptions {
-        let best = option(minutes: rideType == .cargo ? 27 : (single ? 13 : 23), km: rideType == .cargo ? 5.6 : (single ? 3.1 : 5.4),
+        let best = option(minutes: single ? 13 : 23, km: single ? 3.1 : 5.4,
                           mix: [.protected: 2200, .painted: 1300, .quiet: 1600, .mixed: 300], hazards: bestHazards)
         let fastest = option(minutes: 18, km: 4.6, mix: [.protected: 700, .painted: 900, .quiet: 500, .mixed: 2000, .cobbles: 300])
         let bestLine = single ? "It’s also the quickest way. So there’s one route."
-            : rideType == .cargo ? "+9 min · bike lanes all the way, no steps, no cobbles"
             : "+5 min · avoids 300 m cobbles and busy Corso Buenos Aires"
         return RouteOptions(rules: .defaults(for: rideType), best: best, fastest: single ? nil : fastest, fastestAnalysis: fastest.analysis,
                             bestName: rideType.bestName, bestLine: bestLine,
-                            fastestLine: single ? nil : (rideType == .cargo ? "9 min quicker · cobbles, mixed traffic, a kerb at Piazza Bacone"
-                                                         : "5 min quicker · 300 m cobbles on Via Morgagni, busy Corso Buenos Aires"),
+                            fastestLine: single ? nil : "5 min quicker · 300 m cobbles on Via Morgagni, busy Corso Buenos Aires",
                             litLine: lit ? "Lit streets only: avoids 2 dark park paths, +2 min" : nil,
                             avoided: single ? [] : [AvoidedRoad(name: "Viale Piave", meters: 400, reason: "Rails along lane",
                                                                shape: [LatLon(lat: 45.4745, lon: 9.2040), LatLon(lat: 45.4712, lon: 9.2060)]),

@@ -282,7 +282,7 @@ struct PlannedRouteProviderTests {
         #expect(PlannedRouteProvider.pick(.options(options), choice: .best)?.meters == best.meters)
         #expect(PlannedRouteProvider.pick(.options(options), choice: .fastest)?.meters == fast.meters)
         #expect(best.meters != fast.meters)
-        #expect(PlannedRouteProvider.pick(.noRouteMeetsRules(.noCobbles, .cargo, closest: best, remaining: []), choice: .best)?.meters == best.meters)
+        #expect(PlannedRouteProvider.pick(.noRouteMeetsRules(.noCobbles, .city, closest: best, remaining: []), choice: .best)?.meters == best.meters)
         #expect(PlannedRouteProvider.pick(.noRoute, choice: .best) == nil)
     }
 

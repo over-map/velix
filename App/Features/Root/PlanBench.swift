@@ -10,7 +10,7 @@ enum PlanBench {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-plan-bench") else { return nil }
         guard i + 1 < args.count, !args[i + 1].hasPrefix("-") else { return RideType.allCases }
-        let types = args[i + 1].split(separator: ",").compactMap { RideType(rawValue: String($0)) }
+        let types = args[i + 1].split(separator: ",").compactMap { RideType(stored: String($0)) }
         return types.isEmpty ? RideType.allCases : types
     }
 

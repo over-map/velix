@@ -61,7 +61,7 @@ struct RouteStoreTests {
     @Test func filtersFollowP7() throws {
         let s = try Self.store()
         #expect(s.routes(in: Self.box, near: Self.milan, filter: .fits(.city)).map(\.name) == ["Naviglio Pavese"])
-        #expect(s.routes(in: Self.box, near: Self.milan, filter: .fits(.gravel)).map(\.name) == ["EuroVelo 5", "Parco Nord MTB"])
+        #expect(s.routes(in: Self.box, near: Self.milan, filter: .fits(.offroad)).map(\.name) == ["EuroVelo 5", "Parco Nord MTB"])
         #expect(s.routes(in: Self.box, near: Self.milan, filter: .gravel).map(\.name) == ["EuroVelo 5", "Parco Nord MTB"])
         #expect(s.routes(in: Self.box, near: Self.milan, filter: .mtb).map(\.name) == ["Parco Nord MTB"])
         #expect(s.routes(in: Self.box, near: Self.milan, filter: .paved).map(\.name) == ["Naviglio Pavese"])
@@ -97,7 +97,7 @@ struct RouteStoreTests {
     }
 
     @Test func timeByType() {
-        #expect(RideType.gravel.time(meters: 18000, climb: 0) == 3600)
+        #expect(RideType.offroad.time(meters: 16000, climb: 0) == 3600)
         #expect(RideType.city.time(meters: 16000, climb: 100) == 3600 + 600)
     }
 }
@@ -112,27 +112,27 @@ struct RoutesModelTests {
     }
 
     static func model() -> RoutesModel {
-        let m = RoutesModel(rideType: .gravel, home: .init(center: RouteStoreTests.milan, name: "Milan"))
+        let m = RoutesModel(rideType: .offroad, home: .init(center: RouteStoreTests.milan, name: "Milan"))
         m.show([route(1, unpaved: 0.3), route(2, unpaved: 0.0), route(3, unpaved: 0.7, kind: .mtb)], area: m.home)
         return m
     }
 
     /// Before its first search the Routes sheet shows placeholders, not "No routes that fit … in this area" (13 Dec).
     @Test func noEmptyStateBeforeTheFirstSearch() {
-        let m = RoutesModel(rideType: .mtb, home: .init(center: RouteStoreTests.milan, name: "Milan"))
+        let m = RoutesModel(rideType: .offroad, home: .init(center: RouteStoreTests.milan, name: "Milan"))
         #expect(!m.searched)
         #expect(m.emptyText == nil)
         #expect(m.count == "")
         m.load(store: { _ in nil }, inside: { _ in true })
         #expect(m.searched)
-        #expect(m.emptyText?.title == "No routes that fit MTB in this area")
-        #expect(m.count == "0 fit MTB")
+        #expect(m.emptyText?.title == "No routes that fit Off-road in this area")
+        #expect(m.count == "0 fit Off-road")
     }
 
     @Test func filterKeysAndFocus() {
         let m = Self.model()
         #expect(m.results.map(\.id) == [1, 3])
-        #expect(m.count == "2 fit Gravel")
+        #expect(m.count == "2 fit Off-road")
         #expect(m.focus == 1)
         m.filterIndex = 1
         #expect(m.results.count == 3 && m.count == "3 routes")
