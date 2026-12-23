@@ -54,7 +54,7 @@ struct ValhallaRequestTests {
         }
         var rules = RuleSet.defaults(for: .city)
         #expect(try body(rules)["date_time"] == nil)
-        rules.respectOneways = false
+        rules.avoid.remove(.oneways)
         #expect((try body(rules)["date_time"] as? [String: Any])?["type"] as? Int == 0)
     }
 

@@ -32,8 +32,8 @@ struct AppStateTests {
         #expect(store.load() == AppState())          // missing file: fresh state
         var s = AppState()
         s.onboarded = true
-        s.rideType = .gravel
-        s.rules[.city] = [.noCobbles]
+        s.rideType = .offroad
+        s.avoid = [.cobbles, .climbs]
         s.work = AppSamples.work
         s.addRecent(AppSamples.recents[0])
         store.save(s)
@@ -65,56 +65,57 @@ struct AppStateTests {
         #expect(s.recents.filter { $0.name == "Place 10" }.count == 1)
     }
 
-    /// Filippo, 25 Nov: Road said "4 of 3 rules on". A stored rule the type no longer lists (Road lost its tram-rails
-    /// rule) isn't counted, and isn't enforced either.
-    @Test func onlyTheTypesOwnRulesCount() {
+    /// Filippo, 23 Dec: one Avoid row for every ride type; each type feels only what applies to its bike.
+    @Test func avoidIsGlobalAndEachTypeFeelsItsOwn() {
         var s = AppState()
-        s.rules[.road] = [.pavedOnly, .noCobbles, .bikeLanesOnly, .neverAlongTramRails]
-        let set = s.ruleSet(for: .road)
-        #expect(set.enabledCount == 3)
-        #expect(!set.active.contains(.neverAlongTramRails))
-        #expect(s.ruleSet(for: .city).enabledCount == 3)        // City's defaults: cobbles, tram rails, steps
+        #expect(s.avoid == Avoid.defaults)
+        #expect(!s.avoid.contains(.climbs))
+        s.avoid.remove(.cobbles)
+        #expect(s.ruleSet(for: .city).multiplier(.cobbles) == 0)
+        #expect(s.ruleSet(for: .road).multiplier(.cobbles) == 0)
+        s.avoid.insert(.climbs)
+        #expect(s.ruleSet(for: .city).active.contains(.maxGrade6))
+        #expect(!s.ruleSet(for: .ebike).active.contains(.maxGrade6))     // an e-bike doesn't mind climbs
+        #expect(s.ruleSet(for: .offroad).multiplier(.lights) == 0)        // off-road: lights, lanes, cobbles don't count
+        #expect(s.ruleSet(for: .road).multiplier(.offLane) == 0)
+        #expect(s.ruleSet(for: .road).hard.first == .pavedOnly)           // the road bike's own limit
     }
 
-    @Test func rulesPerTypeFallBackToDefaults() {
-        var s = AppState()
-        #expect(s.ruleSet(for: .cargo) == RuleSet.defaults(for: .cargo))
-        s.rules[.city] = [.bikeLanesOnly]
-        let city = s.ruleSet(for: .city, litStreetsOnly: true)
-        #expect(city.enabled == [.bikeLanesOnly])
-        #expect(city.active == [.bikeLanesOnly, .noWalking, .litStreetsOnly])
-    }
-
-    @Test func oneWaysAreFollowedUnlessSwitchedOff() throws {
+    @Test func oneWaysAreFollowedUnlessUnticked() throws {
         var s = AppState()
         let city = try RideProfile.load(.city)
         let strict = city.adjusted(for: s.ruleSet(for: .city))
         #expect(strict.best.costingOptions["ignore_oneways"] == nil)
         #expect(strict.fastest.costingOptions["ignore_oneways"] == nil)
-        s.followOneways = false
+        s.avoid.remove(.oneways)
         let free = city.adjusted(for: s.ruleSet(for: .city))
         #expect(free.best.costingOptions["ignore_oneways"] == .bool(true))
         #expect(free.fastest.costingOptions["ignore_oneways"] == .bool(true))
     }
 
-    /// Every install stored the old switch as off, chosen or not: it's left unread, so one-ways start followed.
-    @Test func oldOneWaySwitchIsNotCarriedOver() throws {
-        let old = try JSONDecoder().decode(AppState.self, from: Data(#"{"onboarded":true,"respectOneways":false}"#.utf8))
-        #expect(old.followOneways)
-        var s = AppState(); s.followOneways = false
-        let again = try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(s))
-        #expect(!again.followOneways)
+    @Test func walkingIsALimitUnlessUnticked() {
+        var s = AppState()
+        #expect(s.ruleSet(for: .city).hard.contains(.noWalking))
+        s.avoid.remove(.walking)
+        #expect(s.ruleSet(for: .city).allowsWalking)
+        #expect(!s.ruleSet(for: .road).active.contains(.noWalking))
+        #expect(s.ruleSet(for: .city, litStreetsOnly: true).hard.last == .litStreetsOnly)
     }
 
-    @Test func walkingStretchesAreACityRuleOffByDefault() {
-        var s = AppState()
-        #expect(s.ruleSet(for: .city).active.contains(.noWalking))
-        #expect(!s.ruleSet(for: .city).active.contains(.walkingStretches))
-        s.rules[.city] = RuleSet.defaults(for: .city).enabled.union([.walkingStretches])
-        #expect(!s.ruleSet(for: .city).active.contains(.noWalking))
-        #expect(s.ruleSet(for: .city, litStreetsOnly: true).active.last == .litStreetsOnly)
-        #expect(s.ruleSet(for: .road).active.contains(.noWalking))
-        #expect(RideType.road.ruleDefaults.contains { $0.0 == .bikeLanesOnly && !$0.1 })
+    /// Settings before 23 Dec: rule switches per ride type and a one-way switch become the Avoid chips once.
+    @Test func oldSettingsBecomeAvoidChips() throws {
+        func load(_ json: String) throws -> AppState { try JSONDecoder().decode(AppState.self, from: Data(json.utf8)) }
+        #expect(try load(#"{"onboarded":true}"#).avoid == Avoid.defaults)
+        let cargo = try load(#"{"rideType":"cargo","followOneways":false}"#)
+        #expect(cargo.rideType == .city)
+        #expect(cargo.avoid == Avoid.defaults.union([.climbs]).subtracting([.oneways]))
+        let city = try load(#"{"rideType":"city","rules":["city",["neverAlongTramRails","walkingStretches"],"road",["pavedOnly"]]}"#)
+        #expect(city.avoid == Avoid.defaults.subtracting([.cobbles, .steps, .walking]))
+        let mtb = try load(#"{"rideType":"mtb","rules":["mtb",["offRoadOnly","maxGrade6"]]}"#)
+        #expect(mtb.rideType == .offroad)
+        #expect(mtb.avoid.contains(.climbs))
+        var s = AppState(); s.avoid = [.lights]
+        #expect(try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(s)).avoid == [.lights])
     }
 
     /// Filippo, 5 Nov: tap a POI or station on the map and route to it.

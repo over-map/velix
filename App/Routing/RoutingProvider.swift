@@ -27,20 +27,17 @@ struct RideProfile: Sendable, Decodable, Equatable {
     let fastest: RoutingProfile
 
     /// Rules that Valhalla's costing can express directly. Cobbles reach Valhalla as a bad surface (the pack retags
-    /// them), so "No cobbles" sets how hard bad surfaces are avoided; "Paved roads only" makes road bikes refuse them.
+    /// them): avoided, the profile's own value; switched off in You, at most 0.3 (Road 0.5). "Paved roads only" makes
+    /// road bikes refuse them.
     func adjusted(for rules: RuleSet) -> RideProfile {
         var options = best.costingOptions
         let current: Double = if case let .number(v) = options["avoid_bad_surfaces"] { v } else { 0.25 }
-        if rules.enabled.contains(.pavedOnly) {
+        if rules.hard.contains(.pavedOnly) {
             options["avoid_bad_surfaces"] = .number(1.0)
-        } else if rules.enabled.contains(.noCobbles) {
-            options["avoid_bad_surfaces"] = .number(max(current, 0.8))
-        } else if rules.rideType != .road {
-            options["avoid_bad_surfaces"] = .number(min(current, 0.3))
-        } else {
-            options["avoid_bad_surfaces"] = .number(0.5)
+        } else if rules.multiplier(.cobbles) == 0 {
+            options["avoid_bad_surfaces"] = .number(min(current, rules.rideType == .road ? 0.5 : 0.3))
         }
-        // One-way streets: followed by default (Filippo, 16 Dec); "Respect one-way streets" off in You rides them both ways.
+        // One-way streets: followed by default (Filippo, 16 Dec); "Follow one-ways" unticked in You rides them both ways.
         var fastestOptions = fastest.costingOptions
         if !rules.respectOneways {
             options["ignore_oneways"] = .bool(true)

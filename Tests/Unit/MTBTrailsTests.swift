@@ -54,72 +54,31 @@ struct MTBTrailsTests {
         #expect(Geo.length(vias) < 2000)
     }
 
-    @Test func theRouteOutweighsTheTime() {
-        let rules = RuleSet.defaults(for: .mtb)
+    /// Off-road (Gravel and MTB merged, 23 Dec): time, a little credit for off-road metres, busy roads, within 35 %.
+    @Test func offRoadCreditsOffRoadMetresWithinItsCap() {
+        let rules = RuleSet.defaults(for: .offroad)
         var road = RouteAnalysis()
         road.edges = [RouteEdge(wayId: 1, lengthKm: 5)]
         var trail = RouteAnalysis()
         trail.edges = [RouteEdge(wayId: 2, lengthKm: 2, use: "track", unpaved: true), RouteEdge(wayId: 3, lengthKm: 3)]
         #expect(RoutePlanner.offRoadMeters(trail) == 2000)
-        #expect(RoutePlanner.carMeters(road) == 5000)
-        #expect(RoutePlanner.carMeters(trail) == 3000)
-        // Moving 2 km off the road onto a trail is worth a 30-min detour (0.6 + 0.3 s a metre), no time cap.
-        #expect(RoutePlanner.score(seconds: 1800 + 1700, analysis: trail, rules: rules)
+        #expect(RoutePlanner.score(seconds: 1800 + 150, analysis: trail, rules: rules)
                 < RoutePlanner.score(seconds: 1800, analysis: road, rules: rules))
-        #expect(RoutePlanner.score(seconds: 1800 + 1900, analysis: trail, rules: rules)
-                > RoutePlanner.score(seconds: 1800, analysis: road, rules: rules))
-        // A signed trail adds 0.4 s a metre.
-        var signed = trail
-        signed.trailMeters = 2000
-        #expect(RoutePlanner.score(seconds: 1800 + 2500, analysis: signed, rules: rules)
-                < RoutePlanner.score(seconds: 1800, analysis: road, rules: rules))
-        // A paved cycleway is car-free but not off-road; signed trails count only for MTB.
         var cycleway = RouteAnalysis()
         cycleway.edges = [RouteEdge(wayId: 4, lengthKm: 2, use: "cycleway")]
         #expect(RoutePlanner.offRoadMeters(cycleway) == 0)
-        #expect(RoutePlanner.carMeters(cycleway) == 0)
-        #expect(RoutePlanner.score(seconds: 100, analysis: signed, rules: .defaults(for: .cargo)) == 100)
-        #expect(RideType.mtb.bestTimeCap == nil)
-    }
-
-    @Test func offRoadTypesHaveNoTramRailsRule() {
-        #expect(!RideType.mtb.ruleDefaults.map(\.0).contains(.neverAlongTramRails))
-        #expect(!RideType.gravel.ruleDefaults.map(\.0).contains(.neverAlongTramRails))
-        #expect(RuleSet.defaults(for: .mtb).enabledCount == 0)
-        // Gravel gets Road's Bike lanes only, MTB Off-road only; both off by default.
-        #expect(RideType.gravel.ruleDefaults.map(\.0) == [.bikeLanesOnly, .maxGrade6])
-        #expect(RideType.mtb.ruleDefaults.map(\.0) == [.offRoadOnly, .maxGrade6])
-        #expect(Rule.offRoadOnly.title == "Off-road only")
-    }
-
-    @Test func offRoadOnlyCountsRoadsAndWeighsInTheScore() {
-        // 100 m of road at each end (the doorstep doesn't count), 2 km of track, 1 km of paved cycleway.
-        let p = { (m: Double) in LatLon(lat: 45.55, lon: 9.10 + m / (111_000 * cos(45.55 * .pi / 180))) }
-        var a = RouteAnalysis()
-        a.shape = [p(0), p(100), p(2100), p(3100), p(3200)]
-        a.lengthM = 3200
-        a.edges = [RouteEdge(wayId: 1, lengthKm: 0.1, beginShapeIndex: 0, endShapeIndex: 1),
-                   RouteEdge(wayId: 2, lengthKm: 2, use: "track", unpaved: true, beginShapeIndex: 1, endShapeIndex: 2),
-                   RouteEdge(wayId: 3, lengthKm: 1, use: "cycleway", beginShapeIndex: 2, endShapeIndex: 3),
-                   RouteEdge(wayId: 4, lengthKm: 0.1, beginShapeIndex: 3, endShapeIndex: 4)]
-        let v = RuleChecker.violation(of: .offRoadOnly, in: a)
-        #expect(v != nil && abs(v!.meters - 1200) < 1)
-        var on = RuleSet.defaults(for: .mtb)
-        on.enabled.insert(.offRoadOnly)
-        #expect(RoutePlanner.score(seconds: 600, analysis: a, rules: on)
-                > RoutePlanner.score(seconds: 600, analysis: a, rules: .defaults(for: .mtb)))
-        // Never a reason to re-plan or leave road links out.
-        #expect(RuleChecker.hardViolations([v!], rideType: .mtb).isEmpty)
-        #expect(RoutePlanner.roundTargets([v!], rules: on).isEmpty)
+        #expect(RideType.offroad.bestTimeCap == 0.35)
+        #expect(RideType.offroad.seeksUnpaved)
+        #expect(!rules.active.contains(.neverAlongTramRails) && !rules.active.contains(.noCobbles))
     }
 
     @Test func theDifferenceLineNamesSignedTrails() {
         var best = RouteAnalysis(), fastest = RouteAnalysis()
         best.trailMeters = 2400
-        let line = DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .mtb))
+        let line = DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .offroad))
         #expect(line == "+10 min · 2.4 km on signed trails")
         fastest.trailMeters = 2000
-        #expect(!DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .mtb))
+        #expect(!DifferenceCopy.line(best: best, bestSeconds: 2400, fastest: fastest, fastestSeconds: 1800, rules: .defaults(for: .offroad))
             .contains("signed"))
     }
 
@@ -152,7 +111,7 @@ struct MTBTrailsTests {
     @Test func gravelTradesTimeForQuietRoads() {
         // Trip 7 (golden, 13 Dec): the same time, 20 km less busy road. The quiet one must win; within the 35 % cap,
         // a few minutes more for kilometres off busy roads too.
-        let rules = RuleSet.defaults(for: .gravel)
+        let rules = RuleSet.defaults(for: .offroad)
         var busy = RouteAnalysis(), quiet = RouteAnalysis()
         busy.busyMeters = 20_600
         quiet.busyMeters = 550
@@ -175,10 +134,10 @@ struct MTBTrailsTests {
         quiet.busyMeters = 3_805
         #expect(RoutePlanner.score(seconds: 2822, analysis: quiet, rules: rules)
                 < RoutePlanner.score(seconds: 2648, analysis: busy, rules: rules))
-        // 300 m of cobbles costs more than 2 minutes.
+        // 300 m of cobbles costs more than a minute (more than 2 until 22 Dec: surface tags weigh least now).
         var cobbled = RouteAnalysis()
         cobbled.mix[.cobbles] = 300
-        #expect(RoutePlanner.score(seconds: 1320, analysis: RouteAnalysis(), rules: rules)
+        #expect(RoutePlanner.score(seconds: 1260, analysis: RouteAnalysis(), rules: rules)
                 < RoutePlanner.score(seconds: 1200, analysis: cobbled, rules: rules))
         // 1 km less busy road isn't worth 10 more minutes.
         busy.busyMeters = 1_000
@@ -194,10 +153,10 @@ struct MTBTrailsTests {
         calm.busyMeters = 2_126
         #expect(RoutePlanner.score(seconds: 3180, analysis: calm, rules: rules)
                 < RoutePlanner.score(seconds: 2862, analysis: busy, rules: rules))
-        // 100 m of big cobbles costs more than a minute.
+        // 100 m of big cobbles costs more than 20 s (a minute and a half until 22 Dec).
         var cobbled = RouteAnalysis()
         cobbled.bigCobbleMeters = 100
-        #expect(RoutePlanner.score(seconds: 1260, analysis: RouteAnalysis(), rules: rules)
+        #expect(RoutePlanner.score(seconds: 1220, analysis: RouteAnalysis(), rules: rules)
                 < RoutePlanner.score(seconds: 1200, analysis: cobbled, rules: rules))
         // Turns don't count for an e-bike (it pulls away easily).
         var twisty = RouteAnalysis()

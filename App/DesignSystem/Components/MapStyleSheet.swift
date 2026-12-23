@@ -18,8 +18,8 @@ struct MapStyleSheet: View {
     /// Styles offered per ride type (P2 MapStyleSheet, BUILD_PLAN M5).
     nonisolated static func styles(for rideType: RideType) -> [Style] {
         switch rideType {
-        case .city, .road, .cargo: [.standard, .satellite]
-        case .gravel, .mtb, .ebike: [.outdoor, .satellite]
+        case .city, .road: [.standard, .satellite]
+        case .offroad, .ebike: [.outdoor, .satellite]
         }
     }
 

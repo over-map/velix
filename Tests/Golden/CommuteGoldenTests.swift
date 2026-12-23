@@ -30,9 +30,9 @@ struct CommuteGoldenTests {
         let planner = try #require(GoldenPack.planner).get()
         let from = LatLon(lat: 45.448, lon: 9.196), to = LatLon(lat: 45.4621338, lon: 9.194385)
         var free = RuleSet.defaults(for: .city)
-        free.respectOneways = false
+        free.avoid.remove(.oneways)
         var walking = free
-        walking.enabled.insert(.walkingStretches)
+        walking.avoid.remove(.walking)
         guard case let .options(o) = try await planner.plan(from: from, to: to, rules: walking) else { Issue.record("no options"); return }
         let names = Set(o.best.analysis.edges.compactMap(\.name))
         #expect(names.isSuperset(of: ["Via Carlo Patellani", "Via Alfredo Oriani", "Via Gaetano Pini", "Via San Calimero", "Via Laghetto"]),

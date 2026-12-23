@@ -121,7 +121,7 @@ final class ScreenSnapshotTests: XCTestCase {
         check(RootView(app: app(here: nil, cannotFind: true), following: false), named: "S1f-noGPS")
         check(RootView(app: app(), sheet: .rideType), named: "S1g-rideType")
         check(RootView(app: app(), sheet: .mapStyle), named: "S1h-mapStyle-city")
-        check(RootView(app: app(rideType: .gravel), sheet: .mapStyle), named: "S1i-mapStyle-gravel")
+        check(RootView(app: app(rideType: .offroad), sheet: .mapStyle), named: "S1i-mapStyle-gravel")
     }
 
     // MARK: S2 Search
@@ -168,9 +168,9 @@ final class ScreenSnapshotTests: XCTestCase {
         check(s3(.options(AppSamples.options()), why: true), named: "S3b-why")
         check(s3(.options(AppSamples.options(single: true)),
                  place: Place(id: "c", name: "Milano Centrale", subtitle: "", kind: .station, lat: 45.4859, lon: 9.204)), named: "S3c-single")
-        check(s3(AppSamples.blockedDuomo(), rideType: .cargo, place: AppSamples.duomo), named: "S3f-blocked")
+        check(s3(AppSamples.blockedDuomo(), rideType: .city, place: AppSamples.duomo), named: "S3f-blocked")
         // No closest route at all: the card alone, Start dimmed.
-        check(s3(.blocked(rule: .noCobbles, rideType: .cargo, closest: nil), rideType: .cargo, place: AppSamples.duomo),
+        check(s3(.blocked(rule: .noCobbles, rideType: .city, closest: nil), rideType: .city, place: AppSamples.duomo),
               named: "S3f-blockedNoClosest")
         check(s3(.options(AppSamples.monzaOptions()), place: AppSamples.villaReale, transit: AppSamples.monzaTransit()),
               named: "S3d-transitRow")
@@ -182,7 +182,7 @@ final class ScreenSnapshotTests: XCTestCase {
                  origin: Place(id: "d", name: "Piazza del Duomo", subtitle: "", kind: .poi, lat: 45.4641, lon: 9.1919)), named: "S3j-from")
         check(s3(.needsLocation), named: "S3k-noLocation")
         check(s3(.options(AppSamples.options(lit: true)), lit: true), named: "S3h-lit")
-        check(s3(.options(AppSamples.options(rideType: .cargo)), rideType: .cargo), named: "S3i-cargo")
+        check(s3(.options(AppSamples.options(rideType: .offroad)), rideType: .offroad), named: "S3i-offroad")
         let mb = Int64(1_000_000)
         check(s3(.options(AppSamples.options()), pack: .downloading(received: 132 * mb, total: 220 * mb)), named: "S3-downloading")
     }
@@ -305,7 +305,7 @@ final class ScreenSnapshotTests: XCTestCase {
         ]
     }()
 
-    private func routes(_ setup: (RoutesModel) -> Void, rideType: RideType = .gravel) -> some View {
+    private func routes(_ setup: (RoutesModel) -> Void, rideType: RideType = .offroad) -> some View {
         let a = app(rideType: rideType)
         let m = RoutesModel(rideType: rideType, home: .init(center: portaVenezia, name: "Milan"))
         m.show(Self.p7Routes, area: .init(center: portaVenezia, name: "Milan"))
@@ -337,10 +337,10 @@ final class ScreenSnapshotTests: XCTestCase {
         let route = Self.p7Routes[0]
         let leg = RouteRide.Leg(line: route.line, from: route.from, to: route.to, reversed: false)
         let option = AppSamples.rideOption()
-        let m = RouteOptionsModel(follow: route, state: .options(RouteOptionsModel.followOptions(option, rules: .defaults(for: .gravel), leg: leg,
+        let m = RouteOptionsModel(follow: route, state: .options(RouteOptionsModel.followOptions(option, rules: .defaults(for: .offroad), leg: leg,
                                                                                                     approachMeters: 3800)),
                                   approachMeters: 3800, leg: leg)
-        check(RouteOptionsView(app: app(rideType: .gravel), model: m, onClose: {}, onStart: { _, _ in }, onEditRules: {}, onRideType: {},
+        check(RouteOptionsView(app: app(rideType: .offroad), model: m, onClose: {}, onStart: { _, _ in }, onEditRules: {}, onRideType: {},
                                plansOnAppear: false), named: "S7d-rideThisRoute")
     }
 

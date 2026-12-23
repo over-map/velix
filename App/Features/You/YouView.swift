@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// S8 You (P7 §03): rules per ride type, tonight's lit streets, rides, offline map, privacy, about.
+/// S8 You (P7 §03): what Best avoids, tonight's lit streets, rides, offline map, privacy, about.
 struct YouView: View {
     @Bindable var app: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Today for "Today" / "Yesterday" (snapshots pin it).
     var now: Date?
-    @State private var expanded: RideType?
     @State private var showAbout = false
     /// The downloaded region asked to be removed (confirmation).
     @State private var removing: String?
@@ -19,7 +18,6 @@ struct YouView: View {
                 Text("You").velixType(.display).foregroundStyle(Color.velix.ink).accessibilityAddTraits(.isHeader)
                 rules
                 tonight
-                routing
                 rides
                 offlineMap
                 footer
@@ -42,63 +40,12 @@ struct YouView: View {
         }
     }
 
-    // MARK: Ride types and rules
+    // MARK: Avoid (Filippo, 23 Dec: one row for every ride type, in place of rules per type)
 
     private var rules: some View {
-        group("Ride types and rules", footnote: "Rules change which route is Best. They apply to every ride of that type.") {
-            let types = [app.state.rideType] + RideType.allCases.filter { $0 != app.state.rideType }
-            ForEach(Array(types.enumerated()), id: \.element) { i, type in
-                typeRow(type, divider: i > 0)
-                if isExpanded(type) {
-                    ForEach(Array(type.ruleDefaults.map(\.0).enumerated()), id: \.element) { j, rule in
-                        RuleToggleRow(title: rule.title, isOn: binding(rule, type), divider: j > 0)
-                            .padding(.leading, 52)
-                            .accessibilityHint("Changes which route is Best for \(type.name).")
-                    }
-                }
-            }
+        group("Prefer", footnote: "On every ride. Velix favours what's ticked, but may still use a short stretch when there's no good way around. Follow the signs on the street.") {
+            AvoidChips(avoided: $app.state.avoid)
         }
-    }
-
-    private func isExpanded(_ type: RideType) -> Bool { (expanded ?? app.state.rideType) == type }
-
-    private func typeRow(_ type: RideType, divider: Bool) -> some View {
-        let current = type == app.state.rideType
-        let set = app.state.ruleSet(for: type)
-        let total = type.ruleDefaults.count
-        return Button {
-            withAnimation(.velix(.easeOut(duration: 0.2), reduceMotion: reduceMotion)) { expanded = isExpanded(type) && type != app.state.rideType ? app.state.rideType : type }
-        } label: {
-            HStack(spacing: CGFloat.velix.s) {
-                VelixIconView(type.glyph, size: 24)
-                    .foregroundStyle(current ? Color.velix.accentInk : Color.velix.ink)
-                    .frame(width: 40, height: 40)
-                    .background(current ? Color.velix.accent : Color.velix.surface2, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(type.name).velixType(.rowTitle)
-                    Text(current ? "Your ride type now" : "\(set.enabledCount) of \(total) rules on").velixType(.rowSubtitle)
-                        .foregroundStyle(Color.velix.ink2)
-                }
-                Spacer()
-                VelixIconView(isExpanded(type) ? .chevronUp : .chevronDown, size: 20)
-            }
-            .foregroundStyle(Color.velix.ink)
-            .padding(.vertical, CGFloat.velix.xs)
-            .frame(minHeight: 56)
-            .overlay(alignment: .top) { if divider { Rectangle().fill(Color.velix.line).frame(height: 1) } }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(type.name)\(current ? ", your ride type now" : ""), \(isExpanded(type) ? "expanded" : "collapsed")")
-    }
-
-    private func binding(_ rule: Rule, _ type: RideType) -> Binding<Bool> {
-        Binding(get: { app.state.ruleSet(for: type).enabled.contains(rule) },
-                set: { on in
-                    var enabled = app.state.ruleSet(for: type).enabled
-                    if on { enabled.insert(rule) } else { enabled.remove(rule) }
-                    app.state.rules[type] = enabled
-                })
     }
 
     // MARK: Tonight
@@ -108,15 +55,6 @@ struct YouView: View {
             RuleToggleRow(title: "Lit streets only", subtitle: "Avoids dark park paths and unlit roads", icon: .lamp,
                           isOn: $app.litStreetsOnly, divider: false)
                 .accessibilityLabel("Lit streets only, for the next ride")
-        }
-    }
-
-    // MARK: Routing (not in P7: Filippo, 18 Oct)
-
-    private var routing: some View {
-        group("Routing", footnote: "These apply to every ride type. Follow the signs on the street.") {
-            RuleToggleRow(title: "Respect one-way streets", subtitle: "Off: one-way streets may be used both ways",
-                          icon: .route, isOn: $app.state.followOneways, divider: false)
         }
     }
 

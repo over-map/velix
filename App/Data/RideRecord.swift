@@ -47,7 +47,7 @@ final class RideRecord {
         self.gpxFile = gpxFile
     }
 
-    var type: RideType { RideType(rawValue: rideType) ?? .city }
+    var type: RideType { RideType(stored: rideType) ?? .city }
 
     var track: [LatLon] {
         ((try? JSONDecoder().decode([[Double]].self, from: trackData)) ?? []).compactMap { $0.count == 2 ? LatLon(lat: $0[0], lon: $0[1]) : nil }
@@ -195,7 +195,7 @@ final class RideHistory {
             if let e = o["e"] as? String {
                 if e == "start" {
                     destination = o["to"] as? String ?? destination
-                    if let raw = o["type"] as? String, let rt = RideType(rawValue: raw) { type = rt }
+                    if let raw = o["type"] as? String, let rt = RideType(stored: raw) { type = rt }
                 }
                 if e == "end", o["s"] as? String == "arrived" { arrived = true }
                 continue

@@ -102,8 +102,8 @@ enum DifferenceCopy {
         }
         if best.laneShare >= 0.9 {
             var parts = ["bike lanes all the way"]
-            if rules.enabled.contains(.noStepsOrGaps), best.hazardCount(.steps) == 0 { parts.append("no steps") }
-            if rules.enabled.contains(.noCobbles), best.meters(.cobbles) == 0 { parts.append("no cobbles") }
+            if rules.hard.contains(.noStepsOrGaps), best.hazardCount(.steps) == 0 { parts.append("no steps") }
+            if rules.multiplier(.cobbles) > 0, best.meters(.cobbles) == 0 { parts.append("no cobbles") }
             return "\(delta) · " + parts.joined(separator: ", ")
         }
         let avoided = avoidedReasons(best: best, fastest: fastest, rideType: rules.rideType).prefix(2).map(\.text)

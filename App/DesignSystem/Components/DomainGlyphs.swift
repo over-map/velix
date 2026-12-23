@@ -8,9 +8,7 @@ extension RideType {
         case .city: .rideTypeCity
         case .ebike: .rideTypeEBike
         case .road: .rideTypeRoad
-        case .gravel: .rideTypeGravel
-        case .mtb: .rideTypeMtb
-        case .cargo: .rideTypeCargoKids
+        case .offroad: .rideTypeGravel
         }
     }
 }

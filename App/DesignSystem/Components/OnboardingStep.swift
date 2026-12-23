@@ -28,10 +28,10 @@ struct OnboardingStep<Content: View>: View {
     }
 }
 
-/// Compact ride-type choice of the onboarding card (three shown, "+3 more").
+/// Compact ride-type choice of the onboarding card: all four since 23 Dec (the design shows three and "+3 more").
 struct OnboardingRideTypeList: View {
     @Binding var selected: RideType
-    var shown: [RideType] = [.city, .ebike, .road]
+    var shown: [RideType] = RideType.allCases
     var body: some View {
         VStack(spacing: 6) {
             ForEach(shown, id: \.self) { type in
@@ -51,8 +51,10 @@ struct OnboardingRideTypeList: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(type == selected ? .isSelected : [])
             }
-            Text("+\(RideType.allCases.count - shown.count) more").velixType(VelixType.body.sized(12, lineHeight: 15))
-                .foregroundStyle(Color.velix.ink3).frame(maxWidth: .infinity)
+            if shown.count < RideType.allCases.count {
+                Text("+\(RideType.allCases.count - shown.count) more").velixType(VelixType.body.sized(12, lineHeight: 15))
+                    .foregroundStyle(Color.velix.ink3).frame(maxWidth: .infinity)
+            }
         }
     }
 }
