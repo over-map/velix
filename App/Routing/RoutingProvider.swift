@@ -37,7 +37,7 @@ struct RideProfile: Sendable, Decodable, Equatable {
         } else if rules.multiplier(.cobbles) == 0 {
             options["avoid_bad_surfaces"] = .number(min(current, rules.rideType == .road ? 0.5 : 0.3))
         }
-        // One-way streets: followed by default (Filippo, 16 Dec); "Against one-ways" unticked in You rides them both ways.
+        // One-way streets: followed by default (Filippo, 16 Dec); "Follow one-ways" unticked in You rides them both ways.
         var fastestOptions = fastest.costingOptions
         if !rules.respectOneways {
             options["ignore_oneways"] = .bool(true)

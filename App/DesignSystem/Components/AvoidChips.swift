@@ -31,9 +31,9 @@ struct AvoidChips: View {
         }
         .buttonStyle(VelixPressStyle())
         .accessibilityLabel(item.title)
-        .accessibilityValue(on ? "Avoided" : "Don't mind")
+        .accessibilityValue(on ? "Preferred" : "Don't mind")
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityHint("Double-tap to \(on ? "stop avoiding it" : "avoid it").")
+        .accessibilityHint("Double-tap to \(on ? "stop preferring it" : "prefer it").")
     }
 }
 

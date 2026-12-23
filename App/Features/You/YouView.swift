@@ -43,7 +43,7 @@ struct YouView: View {
     // MARK: Avoid (Filippo, 23 Dec: one row for every ride type, in place of rules per type)
 
     private var rules: some View {
-        group("Avoid", footnote: "On every ride. Ticked, Velix finds a way around it; cobbles count least. Follow the signs on the street.") {
+        group("Prefer", footnote: "On every ride. Velix favours what's ticked, but may still use a short stretch when there's no good way around. Follow the signs on the street.") {
             AvoidChips(avoided: $app.state.avoid)
         }
     }

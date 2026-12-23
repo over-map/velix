@@ -1,7 +1,7 @@
 import Foundation
 
 /// The four ride types (Filippo, 23 Dec: six merged into four; Gravel and MTB are Off-road, Cargo / kids is City with
-/// Steep climbs and Steps & gaps ticked). A type is the bike: its speed, what it can ride and how much each avoided
+/// Gentle climbs and No steps or gaps ticked). A type is the bike: its speed, what it can ride and how much each avoided
 /// thing costs it. What the rider avoids is one global ``Avoid`` set, not a setting per type.
 enum RideType: String, CaseIterable, Sendable {
     case city, ebike, road, offroad
@@ -68,22 +68,22 @@ extension RideType: Codable {
 }
 
 /// Something Best avoids: one row of chips in You for every ride (Filippo, 22–23 Dec), in place of the rule switches
-/// each ride type had. Ticked = avoided. Ordered by how reliable the data is: signals and road classes first,
+/// each ride type had. Ticked = avoided; the titles say what the rider prefers ("Prefer", 23 Dec), since nothing is strict. Ordered by how reliable the data is: signals and road classes first,
 /// surface tags (cobbles) after, then what the rider can or wants to do.
 enum Avoid: String, CaseIterable, Codable, Sendable {
     case lights, busy, rails, offLane, cobbles, climbs, steps, walking, oneways
 
     var title: String {
         switch self {
-        case .lights: "Traffic lights"
-        case .busy: "Busy roads"
-        case .rails: "Tram rails"
-        case .offLane: "No bike lane"
-        case .cobbles: "Cobbles"
-        case .climbs: "Steep climbs"
-        case .steps: "Steps & gaps"
-        case .walking: "Walking"
-        case .oneways: "Against one-ways"
+        case .lights: "Fewer traffic lights"
+        case .busy: "Quiet roads"
+        case .rails: "Away from tram rails"
+        case .offLane: "Bike lanes"
+        case .cobbles: "Smooth surfaces"
+        case .climbs: "Gentle climbs"
+        case .steps: "No steps or gaps"
+        case .walking: "No walking"
+        case .oneways: "Follow one-ways"
         }
     }
 
