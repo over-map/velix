@@ -10,8 +10,30 @@ struct RouteOptionsTests {
         #expect(DifferenceCopy.markup("5 min quicker · busy Corso Buenos Aires") == "**5\(nb)min quicker** · busy Corso Buenos Aires")
         #expect(DifferenceCopy.markup("Fastest is only 30 s quicker, with rails. So there’s one route.")
                 == "Fastest is **only 30\(nb)s quicker**, with rails. So there’s one route.")
-        #expect(DifferenceCopy.markup("Fastest takes the same way. So there’s one route.")
-                == "Fastest takes the same way. So there’s one route.")
+        #expect(DifferenceCopy.markup("It’s also the quickest way.") == "It’s also the quickest way.")
+        #expect(DifferenceCopy.markup("Also the quickest way · no busy roads") == "**Also the quickest way** · no busy roads")
+    }
+
+    /// §3.6: only in the dark, with the switch off, on a route with unlit stretches.
+    @Test func litStreetsHint() {
+        func model(unlit: Double, dark: Bool) -> RouteOptionsModel {
+            let m = RouteOptionsModel(destination: AppSamples.politecnico, state: .options(AppSamples.options(unlitMeters: unlit)))
+            m.isDark = dark
+            return m
+        }
+        let m = model(unlit: 600, dark: true)
+        #expect(m.hintsLitStreets(litStreetsOnly: false))
+        #expect(!m.hintsLitStreets(litStreetsOnly: true))
+        m.fastestSelected = true
+        #expect(!m.hintsLitStreets(litStreetsOnly: false))   // Fastest is lit all the way
+        m.fastestSelected = false
+        m.transitSelected = true
+        #expect(!m.hintsLitStreets(litStreetsOnly: false))
+        #expect(!model(unlit: 600, dark: false).hintsLitStreets(litStreetsOnly: false))
+        #expect(!model(unlit: 80, dark: true).hintsLitStreets(litStreetsOnly: false))
+        let computing = RouteOptionsModel(destination: AppSamples.politecnico)
+        computing.isDark = true
+        #expect(!computing.hintsLitStreets(litStreetsOnly: false))
     }
 
     /// A number never ends a line without its unit ("130⏎m cobbles", 13 Dec); words that start with a unit letter stay.

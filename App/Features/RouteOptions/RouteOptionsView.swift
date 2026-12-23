@@ -276,13 +276,14 @@ struct RouteOptionsView: View {
             if let lit = o.litLine, !model.whyExpanded {
                 HStack(spacing: CGFloat.velix.xs) {
                     VelixIconView(.lamp, size: 18)
-                    Text(lit).velixType(.detail)
+                    Text(DifferenceCopy.keepUnits(lit)).velixType(.detail)
                 }
                 .foregroundStyle(Color.velix.ink)
                 .padding(CGFloat.velix.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.velix.surface2, in: RoundedRectangle(cornerRadius: 12))
             }
+            if !model.whyExpanded, model.hintsLitStreets(litStreetsOnly: app.litStreetsOnly) { litHint }
             if cards.count > 1, !model.whyExpanded {
                 RouteCard(model: cards[1]) { model.fastestSelected = true }
             }
@@ -309,6 +310,31 @@ struct RouteOptionsView: View {
         case let .failed(text):
             message(icon: .routeOff, title: "No routes yet", text: text)
         }
+    }
+
+    /// §3.6: after dark, a way to the one switch in You (new copy, Filippo's OK pending).
+    private var litHint: some View {
+        Button(action: onEditRules) {
+            HStack(spacing: CGFloat.velix.xs) {
+                VelixIconView(.lamp, size: 18)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("It’s dark: Lit streets only is off").velixType(.detail).foregroundStyle(Color.velix.ink)
+                    Text("Turn on in You").velixType(.detail).foregroundStyle(Color.velix.ink2)
+                }
+                Spacer(minLength: 0)
+                VelixIconView(.chevronRight, size: 18).foregroundStyle(Color.velix.ink3)
+            }
+            .foregroundStyle(Color.velix.ink)
+            .padding(.horizontal, CGFloat.velix.s).padding(.vertical, CGFloat.velix.xs)
+            .frame(maxWidth: .infinity, minHeight: CGFloat.velix.touch.min, alignment: .leading)
+            .background(Color.velix.surface2, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(VelixPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("It’s dark: Lit streets only is off")
+        .accessibilityHint("Double-tap to open You and turn it on.")
+        .accessibilityAddTraits(.isButton)
     }
 
     private func blocked(rule: Rule, type: RideType, closest: RouteOption?, remaining: [RuleViolation]) -> some View {

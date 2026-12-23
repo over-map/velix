@@ -164,7 +164,7 @@ enum Format {
     static func spoken(_ text: String) -> String {
         var s = text
         for (unit, word) in [("km", "kilometres"), ("min", "minutes"), ("MB", "megabytes"), ("m", "metres")] {
-            s = s.replacingOccurrences(of: #"(\d) \#(unit)\b"#, with: "$1 \(word)", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"(\d)[ \x{00A0}]\#(unit)\b"#, with: "$1 \(word)", options: .regularExpression)
         }
         return s
     }
