@@ -62,11 +62,13 @@ enum AppSamples {
         RouteHazard(type: .cobbles, distanceAlong: 2650, lengthM: 70, street: "Piazza Ascoli", detail: "", osm: "w5"),
     ]
 
-    static func options(single: Bool = false, rideType: RideType = .city, lit: Bool = false) -> RouteOptions {
-        let best = option(minutes: single ? 13 : 23, km: single ? 3.1 : 5.4,
+    static func options(single: Bool = false, rideType: RideType = .city, lit: Bool = false,
+                        unlitMeters: Double = 0) -> RouteOptions {
+        var best = option(minutes: single ? 13 : 23, km: single ? 3.1 : 5.4,
                           mix: [.protected: 2200, .painted: 1300, .quiet: 1600, .mixed: 300], hazards: bestHazards)
+        best.analysis.unlitMeters = unlitMeters
         let fastest = option(minutes: 18, km: 4.6, mix: [.protected: 700, .painted: 900, .quiet: 500, .mixed: 2000, .cobbles: 300])
-        let bestLine = single ? "It’s also the quickest way. So there’s one route."
+        let bestLine = single ? "Also the quickest way · bike lanes for 60%"
             : "+5 min · avoids 300 m cobbles and busy Corso Buenos Aires"
         return RouteOptions(rules: .defaults(for: rideType), best: best, fastest: single ? nil : fastest, fastestAnalysis: fastest.analysis,
                             bestName: rideType.bestName, bestLine: bestLine,

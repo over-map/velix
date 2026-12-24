@@ -114,7 +114,7 @@ extension RouteCard.Model {
                                                 includes: "Includes 350 m busy roads · 120 m cobbles",
                                                 includesSpoken: "Includes 350 metres of busy roads, 120 metres of cobbles")
     static let sampleSingle = RouteCard.Model(name: "Calmest for city", distance: "3.1 km", minutes: 12,
-                                              line: "It’s also the quickest way. So there’s one route.", selected: true)
+                                              line: "**Also the quickest way** · bike lanes all the way, no busy roads", selected: true)
 }
 
 #Preview {

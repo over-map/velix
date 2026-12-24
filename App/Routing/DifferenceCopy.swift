@@ -132,9 +132,10 @@ enum DifferenceCopy {
                                fastestSeconds: Double, rideType: RideType) -> String {
         let gap = bestSeconds - fastestSeconds
         guard gap >= 5 else {
-            // Fastest's own costing found another way that turns out no quicker once lights and cobbles count.
-            return sameWay(best, fastest) ? "Fastest takes the same way. So there’s one route."
-                : "It’s also the quickest way. So there’s one route."
+            // The same way as Fastest, or one no slower once lights and cobbles count: say what the route is like
+            // instead (13 Dec critique §4).
+            let good = highlights(best, rideType: rideType)
+            return good.isEmpty ? "It’s also the quickest way." : "Also the quickest way · " + good.joined(separator: ", ")
         }
         let quicker = gap < 90 ? "\(Int((gap / 10).rounded() * 10)) s" : "\(Int((gap / 60).rounded())) min"
         if let reason = avoidedReasons(best: best, fastest: fastest, rideType: rideType).first {
@@ -143,9 +144,21 @@ enum DifferenceCopy {
         return "Fastest is only \(quicker) quicker. So there’s one route."
     }
 
-    private static func sameWay(_ a: RouteAnalysis, _ b: RouteAnalysis) -> Bool {
-        let shared = a.metersByWay.reduce(0.0) { $0 + min($1.value, b.metersByWay[$1.key] ?? 0) }
-        return shared >= 0.95 * max(a.lengthM, b.lengthM)
+    /// What's good about a route on its own, at most two: bike lanes and no busy roads, or the unpaved share off-road.
+    /// Nothing about cobbles: OSM's surface tags are too unreliable for a promise (22 Dec). "No busy roads" by the
+    /// same metres and 100 m as the card's "Includes … busy roads", so the two never disagree.
+    static func highlights(_ a: RouteAnalysis, rideType: RideType) -> [String] {
+        guard a.lengthM > 0 else { return [] }
+        var out: [String] = []
+        if rideType.seeksUnpaved {
+            if a.meters(.unpaved) >= 300 { out.append("\(distance(a.meters(.unpaved))) off-road") }
+        } else if a.laneShare >= 0.9 {
+            out.append("bike lanes all the way")
+        } else if a.laneShare >= 0.3 {
+            out.append("bike lanes for \(Int((a.laneShare * 10).rounded()) * 10)%")
+        }
+        if a.meters(.mixed) < 100 { out.append("no busy roads") }
+        return out
     }
 
     /// "Lit streets only: avoids 2 dark park paths, +2 min"

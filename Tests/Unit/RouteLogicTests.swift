@@ -324,6 +324,20 @@ struct DifferenceCopyTests {
         #expect(line == "Fastest is only 30 s quicker, with rails along Corso Buenos Aires. So there’s one route.")
     }
 
+    /// One card and Fastest no quicker: what the route is like, not "so there's one route" (13 Dec critique §4).
+    @Test func quickestWaySaysWhatItIsLike() {
+        func line(_ a: RouteAnalysis, _ type: RideType = .city) -> String {
+            DifferenceCopy.singleCardLine(best: a, bestSeconds: 780, fastest: a, fastestSeconds: 780, rideType: type)
+        }
+        var busy = analysis(lanes: 1000)
+        busy.mix[.mixed] = 100
+        #expect(line(analysis(lanes: 4000)) == "Also the quickest way · bike lanes for 80%, no busy roads")
+        #expect(line(analysis(lanes: 4800)) == "Also the quickest way · bike lanes all the way, no busy roads")
+        #expect(line(analysis()) == "Also the quickest way · no busy roads")
+        #expect(line(busy) == "It’s also the quickest way.")     // "Includes 100 m busy roads" is on the card
+        #expect(line(analysis(unpaved: 2100), .offroad) == "Also the quickest way · 2.1 km off-road, no busy roads")
+    }
+
     /// What makes two cards worth showing, by ride type.
     @Test func whatDiffers() {
         let plain = analysis()

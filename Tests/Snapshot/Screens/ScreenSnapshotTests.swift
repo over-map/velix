@@ -156,11 +156,12 @@ final class ScreenSnapshotTests: XCTestCase {
     func testS3RouteOptions() {
         func s3(_ state: RouteOptionsModel.State, rideType: RideType = .city, why: Bool = false, lit: Bool = false,
                 pack: PackService.State = .ready(.sideloaded), place: Place = AppSamples.politecnico,
-                transit: [TransitPlan] = [], transitSelected: Bool = false, origin: Place? = nil) -> some View {
+                transit: [TransitPlan] = [], transitSelected: Bool = false, origin: Place? = nil, dark: Bool = false) -> some View {
             let a = app(pack: pack, rideType: rideType)
             a.litStreetsOnly = lit
             let m = RouteOptionsModel(destination: place, origin: origin, state: state, transit: transit)
             m.whyExpanded = why
+            m.isDark = dark
             m.transitSelected = transitSelected
             return RouteOptionsView(app: a, model: m, onClose: {}, onStart: { _, _ in }, onEditRules: {}, onRideType: {}, plansOnAppear: false)
         }
@@ -183,6 +184,7 @@ final class ScreenSnapshotTests: XCTestCase {
         check(s3(.needsLocation), named: "S3k-noLocation")
         check(s3(.options(AppSamples.options(lit: true)), lit: true), named: "S3h-lit")
         check(s3(.options(AppSamples.options(rideType: .offroad)), rideType: .offroad), named: "S3i-offroad")
+        check(s3(.options(AppSamples.options(unlitMeters: 600)), dark: true), named: "S3l-litHint")
         let mb = Int64(1_000_000)
         check(s3(.options(AppSamples.options()), pack: .downloading(received: 132 * mb, total: 220 * mb)), named: "S3-downloading")
     }

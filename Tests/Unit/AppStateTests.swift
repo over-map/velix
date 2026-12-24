@@ -188,6 +188,8 @@ struct SpokenLabelTests {
         #expect(Format.spoken("0.3 km") == "0.3 kilometres")
         #expect(Format.spoken("Tram rails in 160 m") == "Tram rails in 160 metres")
         #expect(Format.spoken("5 min slower: 300 m of cobbles") == "5 minutes slower: 300 metres of cobbles")
+        // The cards keep a number and its unit together with a no-break space: read aloud all the same.
+        #expect(Format.spoken(DifferenceCopy.keepUnits("+5 min · avoids 1.2 km")) == "+5 minutes · avoids 1.2 kilometres")
         #expect(Format.spoken("132 of 220 MB") == "132 of 220 megabytes")
         #expect(Format.spoken("Via Morgagni") == "Via Morgagni")   // no unit, no change
     }

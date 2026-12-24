@@ -27,6 +27,8 @@ final class RouteOptionsModel {
     private(set) var followLeg: RouteRide.Leg?
     private(set) var followVias: [LatLon] = []
     private(set) var approachMeters = 0.0
+    /// Dark where the ride goes when the routes were planned (``Daylight``).
+    var isDark = false
     var fastestSelected = false
     /// Why this route open: the map shows the avoided roads too; closing it lets go of a focused road.
     var whyExpanded = false { didSet { if !whyExpanded { focusedAvoided = nil } } }
@@ -69,6 +71,7 @@ final class RouteOptionsModel {
         let heading = self.origin == nil ? app.location.travelHeading : nil
         state = .computing
         fastestSelected = false
+        isDark = Daylight.isDark(at: AppClock.now, origin)
         if let follow { return await planFollow(follow, app: app, from: origin) }
         do {
             let planner = try await app.engine.planner(covering: [origin, destination.location])
@@ -193,6 +196,13 @@ final class RouteOptionsModel {
 
     /// Start rides the closest route of a blocked plan (critique §2.3).
     var isClosest: Bool { if case .blocked(_, _, _?, _) = state { true } else { false } }
+
+    /// 13 Dec critique §3.6: it's dark, Lit streets only is off, and the chosen bike route has unlit stretches the
+    /// switch would try to avoid. A pointer to the switch in You, not a second switch.
+    func hintsLitStreets(litStreetsOnly: Bool) -> Bool {
+        guard isDark, !litStreetsOnly, !transitSelected, follow == nil, options != nil, let a = chosen?.analysis else { return false }
+        return a.unlitMeters > 100     // the rule's own tolerance (``RuleChecker``)
+    }
 
     /// The route Start rides: Best, Fastest when its card is selected, or a blocked plan's closest route.
     var chosen: RouteOption? {
