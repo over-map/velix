@@ -13,9 +13,11 @@ description: The Velix branch → commit → PR → CI → merge protocol, inclu
 5. `gh pr create`. The PR body ends with the line your harness gives (originally `🤖 Generated with [Claude Code](https://claude.com/claude-code)`).
 6. **Merge yourself, only when every check is green** (Filippo, 22 Nov 2026: he doesn't want to be the bottleneck, so don't wait for "check CI and merge #N"). A PR merges once it holds what he asked for; visual work, after he has seen or accepted it.
    - `gh pr checks N`: if anything is pending, wait with one background `gh pr checks N --watch --interval 120` (you're woken when it ends). No repeated polling, no schedules. If something fails, read the log, fix, push, and wait again.
+   - **Read the result before merging, as its own step:** `gh pr checks N` must print `pass` for every check. Never chain the merge to a command's exit code (`gh pr checks N && gh pr merge N` merged #123 on a failed run, 24 Dec 2026: the check printed `fail` and still exited 0).
    - When green: `gh pr merge N --merge --delete-branch`. It's a merge commit, never squash. Then `git checkout main && git pull --ff-only` and delete the local branch.
    - Auto-merge is blocked by the permission classifier. Don't try it.
    - A CI failure from GitHub infrastructure (504, "could not connect" while downloading packages) gets a rerun: `gh run rerun <id> --failed`. Ask Filippo first if he hasn't already said "rerun".
+   - **No Mac runner: rerun without asking** (Filippo, 30 Dec 2026). Only when the run's annotation says "The job was not acquired by Runner of type hosted" and no step ran (`gh run view <id>`). Leave a few hours between reruns, and check githubstatus.com first. A failure in any step is a real one: read the log.
 7. CI (`.github/workflows/ci.yml`, `macos-26`, about 14–16 min) runs:
    - the design-system guards: TokenGen, icons and styles up to date, no `systemName:` (SF Symbols), no colour literals outside `Generated/`;
    - the ride-report unit tests;
